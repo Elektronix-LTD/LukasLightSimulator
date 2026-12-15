@@ -173,6 +173,19 @@ export const MAT_BY_ID = Object.fromEntries(MATERIALS.map((m) => [m.id, m]));
  * jako „szkła” (42%) było mylące. Dielektryki zostają półprzezroczyste,
  * żeby było widać pole w środku.
  */
+/** Dane cieplne: rho [kg/m3], cp [J/(kg·K)] — dla typowych temperatur pokojowych. */
+export const MATERIAL_THERMAL = {
+  vacuum: { rho: 1.2, cp: 1005 }, air: { rho: 1.2, cp: 1005 },
+  water_vis: { rho: 997, cp: 4182 }, water_debye: { rho: 997, cp: 4182 },
+  bk7: { rho: 2510, cp: 858 }, silica: { rho: 2200, cp: 703 }, pmma: { rho: 1190, cp: 1470 },
+  alumina: { rho: 3900, cp: 880 }, sin: { rho: 3100, cp: 700 },
+  si: { rho: 2329, cp: 700 }, gaas: { rho: 5320, cp: 330 }, inp: { rho: 4810, cp: 310 },
+  au: { rho: 19300, cp: 129 }, ag: { rho: 10490, cp: 235 }, al: { rho: 2700, cp: 897 }, cu: { rho: 8960, cp: 385 },
+  ito: { rho: 7120, cp: 340 }, enz: { rho: 1200, cp: 1000 }, mu_neg: { rho: 1200, cp: 1000 },
+  pec: { rho: 8960, cp: 385 }, pmc: { rho: 8960, cp: 385 },
+  absorber: { rho: 300, cp: 1000 }, absorber_soft: { rho: 100, cp: 1200 }, screen_black: { rho: 250, cp: 900 },
+};
+
 export const MATERIAL_OPACITY = {
   pec: 0.92, pmc: 0.92, screen_black: 0.97,
   absorber: 0.92, absorber_soft: 0.9,

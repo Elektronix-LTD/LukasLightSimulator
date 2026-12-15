@@ -10,7 +10,7 @@ import { buildGridMaterialMap } from '../physics/grid.js';
 import { preflight, memory2D, recommendGrid } from '../physics/estimator.js';
 import { CODATA, freqFromLambda, photonEnergyEv, bandName, isVisible, formatLength } from '../core/constants.js';
 import { wavelengthToRGB, SOURCE_PRESETS, presetSpectrum } from '../core/spectrum.js';
-import { MAT_BY_ID, MATERIALS, MATERIAL_OPACITY, nk, polesOf } from '../materials/library.js';
+import { MAT_BY_ID, MATERIALS, MATERIAL_OPACITY, MATERIAL_THERMAL, nk, polesOf } from '../materials/library.js';
 import { validateExpr, EXPR_EXAMPLES } from '../core/expr.js';
 import { POL_PRESETS, jonesFrom, stokes, ellipseFromStokes, poincarePoint } from '../physics/polarization.js';
 import { contains, bounds, equivalentRadius } from '../physics/geometry.js';
@@ -1254,21 +1254,28 @@ function screenCardHTML(scr) {
 }
 
 /** Karta nagrzewania: P̄ = średnia po okresie z Σ J·E, ΔT = model skupiony. */
+/** Pojemność cieplna na jednostkę powierzchni: C_A = ρ·c_p·t  [J/(m²·K)]. */
+function arealHeatCapacity(o) {
+  const th = MATERIAL_THERMAL[o.material?.id] || { rho: 2000, cp: 800 };
+  const t = o.thermal?.t ?? 1e-6;
+  return { CA: th.rho * th.cp * t, rho: th.rho, cp: th.cp, t, rc: th.rho * th.cp };
+}
+
 function heatCardHTML(o) {
-  const h = (state.heat && state.heat[o.id]) || { p: 0, e: 0 };
-  const dx = state.grid ? state.grid.dx : 1e-9;
-  const nCell = Math.max(1, (o.w / dx) * (o.h / dx));
-  const C = o.thermal?.C ?? 1;
-  const dT = h.e / (C * nCell);
-  const lossy = !!(o.material && (o.material.dispersion || ['pec', 'pmc'].includes(o.material.id)));
+  const th = arealHeatCapacity(o);
+  const h0 = (state.heat && state.heat[o.id]) || { p: 0, e: 0 };
+  const A = Math.max(1e-18, o.w * o.h);
+  const dT = h0.e / (th.CA * A);
   return `<div class="group"><div class="groupTitle">Nagrzewanie obiektu ${helpDotHTML('heat')}</div>
     <div class="chartWrap"><canvas id="heatChart" class="chart" width="300" height="150"></canvas></div>
-    <div class="kv"><span>moc pochłaniana P̄</span><span>${h.p.toFixed(6)}</span></div>
-    <div class="kv"><span>energia E_abs</span><span>${h.e.toFixed(4)}</span></div>
-    <div class="kv"><span>ΔT (względny)</span><span>${dT.toFixed(5)}</span></div>
-    <div class="row"><label>C (ciepło) <button class="helpDot" data-help="heatC" tabindex="-1">?</button></label><input id="heatC" type="number" value="${C}" step="0.5" min="0.01"></div>
-    ${lossy ? '' : '<div class="hint">Materiał bezstratny — P̄ = 0. Włącz ADE albo wybierz metal/absorber, żeby zobaczyć grzanie.</div>'}
-    <div class="hint">P̄ = ⟨Σ J·E⟩ po okresie (absorpcja). ΔT ∝ E_abs/(C·N<sub>komórek</sub>) — model skupiony; kelviny bezwzględne wymagają kalibracji mocy źródła.</div>
+    <div class="kv"><span>materiał</span><span>${(MAT_BY_ID[o.material?.id] || {}).name || o.material?.id || '—'}</span></div>
+    <div class="kv"><span>ρ·c_p</span><span>${th.rc.toExponential(3)} J/(m³·K)</span></div>
+    <div class="row"><label>grubość t <button class="helpDot" data-help="heatC" tabindex="-1">?</button></label><input id="heatT" type="number" value="${(th.t * 1e6).toFixed(3)}" step="0.1" min="0.001"><span class="val">µm</span></div>
+    <div class="kv"><span>C_A = ρ·c_p·t</span><span><b>${th.CA.toFixed(3)}</b> J/(m²·K)</span></div>
+    <div class="kv"><span>moc pochłaniana P̄</span><span>${h0.p.toFixed(6)}</span></div>
+    <div class="kv"><span>energia E_abs</span><span>${h0.e.toFixed(3)}</span></div>
+    <div class="kv"><span>ΔT (względny)</span><span>${dT.toExponential(2)}</span></div>
+    <div class="hint">C_A bierze się z materiału (ρ, c_p) i grubości — zmiana materiału zmienia pojemność. ΔT ∝ E_abs/(C_A·A); kelviny bezwzględne wymagają kalibracji mocy źródła.</div>
   </div>`;
 }
 
@@ -1353,7 +1360,7 @@ function bindPanel() {
   on('srcWave', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.type = e.target.value; rebuild(); } });
   on('srcBw', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.bw = +e.target.value; rebuild(); } });
   on('specPreset', 'change', (e) => drawSpectrum(e.target.value));
-  on('heatC', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.thermal = { ...(o.thermal || {}), C: Math.max(0.01, +e.target.value) }; renderPanel(); } });
+  on('heatT', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.thermal = { ...(o.thermal || {}), t: Math.max(1e-9, +e.target.value * 1e-6) }; renderPanel(); } });
   on('polAngle', 'input', (e) => { const v = document.getElementById('polAngleV'); if (v) v.textContent = e.target.value; drawPoincare(); });
   on('polChi', 'input', (e) => { const v = document.getElementById('polChiV'); if (v) v.textContent = e.target.value; drawPoincare(); });
   on('polPreset', 'change', (e) => {
@@ -1638,10 +1645,10 @@ function drawHeatChart(o) {
   const hist = state.heatHist[o.id] || [];
   if (!hist.length) return;
   const dx = state.grid ? state.grid.dx : 1;
-  const nCell = Math.max(1, (o.w / dx) * (o.h / dx));
-  const C = o.thermal?.C ?? 1;
+  const th = arealHeatCapacity(o);
+  const A = Math.max(1e-18, o.w * o.h);
   const seriesP = { x: hist.map((p) => p.t), y: hist.map((p) => p.p), color: '#ff9f68', label: 'P̄' };
-  const seriesT = { x: hist.map((p) => p.t), y: hist.map((p) => p.e / (C * nCell)), color: '#f7b32b', label: 'ΔT' };
+  const seriesT = { x: hist.map((p) => p.t), y: hist.map((p) => p.e / (th.CA * A)), color: '#f7b32b', label: 'ΔT (wzgl.)' };
   new Chart(c, { padding: 40 }).plot([seriesP, seriesT], { xLabel: 't (jedn. siatki)', yLabel: 'P̄ , ΔT' });
 }
 
