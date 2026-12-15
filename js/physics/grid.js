@@ -181,17 +181,18 @@ export function buildGridMaterialMap(scene, nx, ny, opts = {}) {
   const dispGroups = [];
   // JEDNOSTKI: biblioteka podaje ω w rad/s, solver pracuje w jednostkach dx/c.
   // ω_norm = ω_phys·dx/c ,  K_norm = K_phys·(dx/c)² ,  τ_norm = τ_phys·c/dx
-  const ts = dx / CODATA.c0, ts2 = ts * ts;
+  // tUnit = ile sekund odpowiada jednej jednostce czasu solvera (= dx/c0)
+  const tUnit = dx / CODATA.c0, tUnit2 = tUnit * tUnit;
   for (const [k, list] of groupsMap) {
     const info = exprs[k];
     const poles = info.poles.map((q) => ({
       kind: q.kind,
-      wp: q.wp ? q.wp * ts : 0,
-      gamma: q.gamma ? q.gamma * ts : 0,
-      w0: q.w0 ? q.w0 * ts : 0,
-      Kc: q.Kc ? q.Kc * ts2 : 0,
+      wp: q.wp ? q.wp * tUnit : 0,
+      gamma: q.gamma ? q.gamma * tUnit : 0,
+      w0: q.w0 ? q.w0 * tUnit : 0,
+      Kc: q.Kc ? q.Kc * tUnit2 : 0,
       dEps: q.dEps || 0,
-      tau: q.tau ? q.tau / ts : 1,
+      tau: q.tau ? q.tau / tUnit : 1,
     }));
     dispGroups.push({ cells: Int32Array.from(list), poles, matId: info.matId, objectId: objects[k].id });
   }

@@ -1,0 +1,21 @@
+import { buildPreset } from '../js/ui/scene.js';
+import { buildGridMaterialMap } from '../js/physics/grid.js';
+import { FDTD2D } from '../js/physics/fdtd2d.js';
+import { PlaneWaveTFSF } from '../js/physics/sources.js';
+
+const lam = 550e-9, N = 21;
+const scene = buildPreset('young', lam);
+const dx = lam / N;
+const nx = Math.round(scene.domain.W / dx), ny = Math.round(scene.domain.H / dx);
+scene.domain.W = nx * dx; scene.domain.H = ny * dx;
+const g = buildGridMaterialMap(scene, nx, ny, { useDispersion: true, samples: 3 });
+console.log('grupy:', g.dispGroups.map((d) => ({ id: d.objectId, n: d.cells.length, poles: d.poles.length })));
+const s = new FDTD2D({ nx, ny, pol: 'TMz', pml: { npml: 12, m: 3, kappaMax: 5, alphaMax: 0.05, R0: 1e-7 } });
+s.setMaterials(g);
+s.buildDispersion(g.dispGroups);
+console.log('disper groups:', s.disper ? s.disper.groups.length : null, 'objectIds:', s.disper?.groups.map((x) => x.objectId));
+const m = 2 * lam;
+s.addSource(new PlaneWaveTFSF({ box: { i0: Math.round(m / dx), i1: nx - Math.round(m / dx), j0: Math.round(m / dx), j1: ny - Math.round(m / dx) }, angle: 0, wave: { type: 'cw', f: dx / lam, amp: 1 }, pol: 'TMz' }));
+s.heatPeriod = 30;
+s.step(600);
+console.log('heat po 600 krokach:', JSON.stringify(s.heat).slice(0, 300));

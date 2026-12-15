@@ -65,6 +65,8 @@ export class FDTD2D {
     this.sources = []; this.probes = []; this.monitors = []; this.dfts = [];
     this.dftWarmup = 0;   // kroki pomijane w DFT (transient źródła)
     this.showIncident = true;  // wyświetlanie: poza TF/SF dopełniamy falę padającą (pole całkowite)
+    this.heat = {};            // {objectId: {acc, n, p, e}} — moc/energia pochłaniana
+    this.heatPeriod = 60;      // kroków na okres (ustawiane z częstotliwości DFT)
     this.disper = null; this.kerr = null;
   }
 
@@ -115,7 +117,7 @@ export class FDTD2D {
           }
         }
       }
-      out.push({ cells: g.cells, poles, nc });
+      out.push({ cells: g.cells, poles, nc, objectId: g.objectId });   // potrzebne do przypisania grzania obiektowi
     }
     this.disper = out.length ? { groups: out, nc } : null;
   }
@@ -296,13 +298,32 @@ export class FDTD2D {
     const E0 = tm ? this.ez : this.ex, E1 = tm ? null : this.ey;
     for (const g of this.disper.groups) {
       const cells = g.cells, nc = g.nc;
+      let pd = 0;   // Σ J·E — gęstość mocy oddawanej przez pole (dodatnia = absorpcja)
       for (let s = 0; s < cells.length; s++) {
         const p = cells[s];
+        const e0 = E0[p], e1 = E1 ? E1[p] : 0;
         let j0 = 0, j1 = 0;
         for (const pole of g.poles) { j0 += pole.J[0][s]; if (nc > 1) j1 += pole.J[1][s]; }
         if (tm) E0[p] -= dt * j0 * this.ieZZ[p];
         else { E0[p] -= dt * j0 * this.ieXX[p]; E1[p] -= dt * j1 * this.ieYY[p]; }
+        pd += j0 * e0 + (E1 ? j1 * e1 : 0);
       }
+      if (g.objectId) this._heatTick(g.objectId, pd);
+    }
+  }
+
+  /** Uśrednianie mocy po okresie: dla ośrodka bezstratnego średnia J·E = 0 (reaktywne). */
+  _heatTick(id, pInst) {
+    let h = this.heat[id];
+    if (!h) h = this.heat[id] = { acc: 0, n: 0, p: 0, e: 0, nPer: 0 };
+    h.acc += pInst * this.dt;
+    h.n++;
+    const per = Math.max(4, this.heatPeriod | 0);
+    if (h.n >= per) {
+      h.p = h.acc / (per * this.dt);   // średnia moc (jedn. znormalizowane)
+      h.e += h.acc;                    // energia skumulowana
+      h.nPer++;
+      h.acc = 0; h.n = 0;
     }
   }
 
@@ -414,6 +435,7 @@ export class FDTD2D {
     for (const a of [this.psEzX, this.psEzY, this.psHxY, this.psHyX, this.psExY, this.psEyX, this.psHzX, this.psHzY]) a && a.fill(0);
     if (this.disper) for (const g of this.disper.groups) for (const pole of g.poles) { pole.J.forEach((a) => a.fill(0)); pole.P.forEach((a) => a.fill(0)); }
     this.t = 0; this.stepCount = 0;
+    this.heat = {};
     for (const d of this.dfts) { d.re.fill(0); d.im.fill(0); d.count = 0; }
     for (const p of this.probes) p.history.length = 0;
     for (const m of this.monitors) { m.flux = 0; m.acc = { sum: 0, comp: 0 }; }

@@ -40,6 +40,8 @@ const state = {
     dftComp: 'Ez', autoRange: true, vmin: -1, vmax: 1,
   },
   probeData: null,
+  heat: null,
+  heatHist: {},
   stats: { steps: 0, t: 0, ms: 0, frames: 0, fps: 0, lastT: 0 },
   frameCount: 0,
   metrics: null,
@@ -144,6 +146,15 @@ function setupWorker() {
       resolveWaiters('built', m);
     } else if (m.type === 'metrics') {
       resolveWaiters('metrics', m);
+    } else if (m.type === 'heat') {
+      state.heat = m.h;
+      const tRel = state.stats.t;
+      for (const k of Object.keys(m.h)) {
+        const arr = (state.heatHist[k] = state.heatHist[k] || []);
+        arr.push({ t: tRel, p: m.h[k].p, e: m.h[k].e });
+        if (arr.length > 600) arr.shift();
+      }
+      if ((document.querySelector('#tabs button.active') || {}).dataset?.tab === 'metrics') renderPanel();
     } else if (m.type === 'lineProfile') {
       const o = state.scene.byId(m.id);
       if (o) { o._profile = m; drawOverlay(); if (state.selection === m.id) renderPanel(); }
@@ -324,8 +335,13 @@ function showFrame(buf) {
   });
   drawLegend();
   fitFieldCanvas();
-  if (state.scene.objects.some((o) => o.isScreen) && performance.now() > (state.nextScreenAt || 0)) {
-    state.nextScreenAt = performance.now() + 500; refreshScreens();
+  const now = performance.now();
+  if (state.scene.objects.some((o) => o.isScreen) && now > (state.nextScreenAt || 0)) {
+    state.nextScreenAt = now + 500; refreshScreens();
+  }
+  if (state.mats && state.mats.dispGroups && state.mats.dispGroups.length && now > (state.nextHeatAt || 0)) {
+    state.nextHeatAt = now + 400;
+    worker.postMessage({ type: 'heat' });
   }
 }
 
@@ -1224,13 +1240,34 @@ function screenCardHTML(scr) {
   </div>`;
 }
 
+/** Karta nagrzewania: P̄ = średnia po okresie z Σ J·E, ΔT = model skupiony. */
+function heatCardHTML(o) {
+  const h = (state.heat && state.heat[o.id]) || { p: 0, e: 0 };
+  const dx = state.grid ? state.grid.dx : 1e-9;
+  const nCell = Math.max(1, (o.w / dx) * (o.h / dx));
+  const C = o.thermal?.C ?? 1;
+  const dT = h.e / (C * nCell);
+  const lossy = !!(o.material && (o.material.dispersion || ['pec', 'pmc'].includes(o.material.id)));
+  return `<div class="group"><div class="groupTitle">Nagrzewanie obiektu ${helpDotHTML('heat')}</div>
+    <div class="chartWrap"><canvas id="heatChart" class="chart" width="300" height="150"></canvas></div>
+    <div class="kv"><span>moc pochłaniana P̄</span><span>${h.p.toFixed(6)}</span></div>
+    <div class="kv"><span>energia E_abs</span><span>${h.e.toFixed(4)}</span></div>
+    <div class="kv"><span>ΔT (względny)</span><span>${dT.toFixed(5)}</span></div>
+    <div class="row"><label>C (ciepło) <button class="helpDot" data-help="heatC" tabindex="-1">?</button></label><input id="heatC" type="number" value="${C}" step="0.5" min="0.01"></div>
+    ${lossy ? '' : '<div class="hint">Materiał bezstratny — P̄ = 0. Włącz ADE albo wybierz metal/absorber, żeby zobaczyć grzanie.</div>'}
+    <div class="hint">P̄ = ⟨Σ J·E⟩ po okresie (absorpcja). ΔT ∝ E_abs/(C·N<sub>komórek</sub>) — model skupiony; kelviny bezwzględne wymagają kalibracji mocy źródła.</div>
+  </div>`;
+}
+
 function metricsPanelHTML() {
   const m = state.metrics;
   const sel = state.scene.byId(state.selection);
   const scr = sel && sel.isScreen ? sel : null;
   const pr = scr && scr._profile;
+  const selObj = sel && !sel.isScreen ? sel : null;
   return `
   ${scr ? screenCardHTML(scr) : ''}
+  ${selObj ? heatCardHTML(selObj) : ''}
   <div class="group"><div class="groupTitle">Metryki rozproszenia</div>
     <div class="row"><button class="btn" data-act="runMetrics">Zmierz SCS (stan ustalony)</button></div>
     <div class="row"><button class="btn warn" data-act="runAB">Porównanie A/B (płaszcz vs bez)</button></div>
@@ -1303,6 +1340,7 @@ function bindPanel() {
   on('srcWave', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.type = e.target.value; rebuild(); } });
   on('srcBw', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.bw = +e.target.value; rebuild(); } });
   on('specPreset', 'change', (e) => drawSpectrum(e.target.value));
+  on('heatC', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.thermal = { ...(o.thermal || {}), C: Math.max(0.01, +e.target.value) }; renderPanel(); } });
   on('polAngle', 'input', (e) => { const v = document.getElementById('polAngleV'); if (v) v.textContent = e.target.value; drawPoincare(); });
   on('polChi', 'input', (e) => { const v = document.getElementById('polChiV'); if (v) v.textContent = e.target.value; drawPoincare(); });
   on('polPreset', 'change', (e) => {
@@ -1374,6 +1412,7 @@ function bindPanel() {
     else if (state.scene.probes.length && state.grid && !state.busy) refreshProbes();
   }
   const scrSel = state.scene.byId(state.selection);
+  if (scrSel && !scrSel.isScreen && tabNow === 'metrics') drawHeatChart(scrSel);
   if (scrSel && scrSel.isScreen) {
     drawScreenChart(scrSel);
     if (!scrSel._profile && state.grid && !state.busy) requestScreenProfile(scrSel);
@@ -1522,6 +1561,7 @@ async function runSteady() {
   if (prog) prog.remove();
   state.busy = false;
   refreshScreens();
+  worker.postMessage({ type: 'heat' });
   await refreshProbes();
 }
 
@@ -1577,6 +1617,19 @@ function drawScreenChart(o) {
   const ys = Array.from(pr.I, (v) => v / mx);
   new Chart(c, { padding: 40 }).plot([{ x: xs, y: ys, color: '#3ddc97', label: '|E|²' }],
     { xLabel: 'pozycja na ekranie →', yLabel: 'I / I_max' });
+}
+
+function drawHeatChart(o) {
+  const c = document.getElementById('heatChart');
+  if (!c) return;
+  const hist = state.heatHist[o.id] || [];
+  if (!hist.length) return;
+  const dx = state.grid ? state.grid.dx : 1;
+  const nCell = Math.max(1, (o.w / dx) * (o.h / dx));
+  const C = o.thermal?.C ?? 1;
+  const seriesP = { x: hist.map((p) => p.t), y: hist.map((p) => p.p), color: '#ff9f68', label: 'P̄' };
+  const seriesT = { x: hist.map((p) => p.t), y: hist.map((p) => p.e / (C * nCell)), color: '#f7b32b', label: 'ΔT' };
+  new Chart(c, { padding: 40 }).plot([seriesP, seriesT], { xLabel: 't (jedn. siatki)', yLabel: 'P̄ , ΔT' });
 }
 
 function drawPatternChart() {

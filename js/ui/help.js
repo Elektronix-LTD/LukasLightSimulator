@@ -22,7 +22,7 @@ export const HELP = {
   pol: {
     title: 'Polaryzacja (TMz / TEz)',
     what: 'Fala elektromagnetyczna ma dwie składowe: pole elektryczne E i magnetyczne H, prostopadłe do siebie i do kierunku biegu. W 2D liczymy jedną z dwóch konfiguracji: TMz — E „wychodzi z ekranu” (wzdłuż z), TEz — E leży w płaszczyźnie ekranu.',
-    examples: [['TMz', 'płaszcz Pendry’ego, plazmony, większość demonstracji'], ['TEz', 'dualne zjawiska, inne odpowiedzi płaszcza (wymaga ε_rr ≠ ε_φφ)']],
+    examples: [['TMz', 'płaszcz Pendry’ego (μ_rr≠μ_φφ), większość demonstracji'], ['TEz', 'dualne zjawiska, ładunek powierzchniowy, kąt Brewstera']],
     effect: 'Zmiana polaryzacji to inna fizyka: inaczej „widzą” ją anizotropowe materiały i szczeliny. Wyniki z TMz nie przenoszą się wprost na TEz.',
   },
   preset: {
@@ -316,6 +316,18 @@ export const HELP = {
     what: 'Przesuwa kamerę (nie obiekty). Działa też środkowy przycisk myszy i skrót H. Scroll przybliża względem kursora.',
     examples: [['H', 'skrót'], ['scroll', 'zoom']],
     effect: 'Nie zmienia symulacji — tylko patrzysz z innej strony.',
+  },
+  heat: {
+    title: 'Nagrzewanie obiektu',
+    what: 'Część energii fali, która w materiale zamienia się w ciepło. Liczymy ją z pracy prądu polaryzacji: P = ⟨Σ J·E⟩ uśrednione po okresie fali. Dla ośrodka bezstratnego ta średnia wynosi zero (energia tylko „krąży”), więc grzanie pojawia się wyłącznie przy stratach (metale, absorbery, ADE).',
+    examples: [['PEC, bez strat', 'P̄ = 0 — nic się nie grzeje'], ['absorber', 'P̄ > 0, rośnie z natężeniem'], ['metal (Drude)', 'grzanie od prądu powierzchniowego']],
+    effect: 'Wzrost mocy źródła lub absorpcji → szybszy przyrost ΔT. To model skupiony (jedna temperatura na obiekt), nie równanie przewodnictwa cieplnego.',
+  },
+  heatC: {
+    title: 'Pojemność cieplna C',
+    what: 'Ile energii trzeba, żeby podnieść ΔT o jednostkę: ΔT = E_abs/(C·N). Większe C = wolniejsze grzanie (np. masywny metal vs cienka warstwa).',
+    examples: [['1', 'domyślnie — skala odniesienia'], ['5', 'masywny element, grzeje się 5× wolniej'], ['0.2', 'cienka folia, grzeje się szybko']],
+    effect: 'Skaluje tylko wykres ΔT — nie wpływa na samą symulację pola.',
   },
   toolScreen: {
     title: 'Ekran obserwacyjny',
