@@ -696,6 +696,10 @@ function setupMouse() {
       const hit = hitTest(wx, wy, e.offsetX, e.offsetY);
       if (hit) {
         state.selection = hit.id;
+        if (hit.isScreen) {
+          const cur = (document.querySelector('#tabs button.active') || {}).dataset?.tab;
+          if (cur !== 'scene' && cur !== 'metrics') selectTab('scene');
+        }
         state.drag = { id: hit.id, mode: 'move', startX: wx, startY: wy, o0: { x: hit.x, y: hit.y, w: hit.w, h: hit.h } };
         ov.style.cursor = 'move';
         renderPanel(); drawOverlay();
@@ -1101,6 +1105,7 @@ function scenePanelHTML() {
     </div>
     <div class="row" style="margin-top:6px"><button class="btn warn" data-act="newSim">Nowa symulacja (czyści wszystko)</button></div>
   </div>
+  ${(state.scene.byId(state.selection) || {}).isScreen ? screenCardHTML(state.scene.byId(state.selection)) : ''}
   <div class="group"><div class="groupTitle">Gotowe sceny</div>
     <select id="presetSel" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:5px">
       ${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('')}
@@ -1196,19 +1201,27 @@ function matPanelHTML() {
   </div>` : ''}`;
 }
 
+/** Karta podglądu ekranu obserwacyjnego (wspólna dla zakładek Scena i Metryki). */
+function screenCardHTML(scr) {
+  const pr = scr && scr._profile;
+  return `<div class="group"><div class="groupTitle">Ekran obserwacyjny ${helpDotHTML('toolScreen')}</div>
+    <div class="hint">Prążki padające na ekran — liczone z pola w solverze (DFT = stan ustalony).</div>
+    <div class="chartWrap"><canvas id="screenChart" class="chart" width="300" height="150"></canvas></div>
+    ${pr ? `<div class="kv"><span>maks. |E|²</span><span>${pr.max.toFixed(4)}</span></div>
+      <div class="kv"><span>widoczność prążków</span><span>${(pr.vis * 100).toFixed(0)}%</span></div>
+      <div class="kv"><span>źródło</span><span>${pr.useDFT ? 'DFT (ustalone)' : 'chwilowe'}</span></div>`
+      : '<div class="hint">Brak danych — uruchom symulację (albo kliknij „Odśwież profil”).</div>'}
+    <div class="row"><button class="btn" data-act="sampleScreen">Odśwież profil</button></div>
+  </div>`;
+}
+
 function metricsPanelHTML() {
   const m = state.metrics;
   const sel = state.scene.byId(state.selection);
   const scr = sel && sel.isScreen ? sel : null;
   const pr = scr && scr._profile;
   return `
-  ${scr ? `<div class="group"><div class="groupTitle">Ekran obserwacyjny</div>
-    <div class="chartWrap"><canvas id="screenChart" class="chart" width="300" height="150"></canvas></div>
-    ${pr ? `<div class="kv"><span>maks. |E|²</span><span>${pr.max.toFixed(3)}</span></div>
-      <div class="kv"><span>widoczność prążków</span><span>${(pr.vis * 100).toFixed(0)}%</span></div>
-      <div class="kv"><span>źródło</span><span>${pr.useDFT ? 'DFT (stan ustalony)' : 'chwilowe |E|²'}</span></div>` : '<div class="hint">Uruchom symulację (albo kliknij „Odśwież”), aby zobaczyć prążki.</div>'}
-    <div class="row"><button class="btn" data-act="sampleScreen">Odśwież profil</button></div>
-  </div>` : ''}
+  ${scr ? screenCardHTML(scr) : ''}
   <div class="group"><div class="groupTitle">Metryki rozproszenia</div>
     <div class="row"><button class="btn" data-act="runMetrics">Zmierz SCS (stan ustalony)</button></div>
     <div class="row"><button class="btn warn" data-act="runAB">Porównanie A/B (płaszcz vs bez)</button></div>
