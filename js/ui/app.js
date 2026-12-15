@@ -1,0 +1,1665 @@
+/**
+ * app.js — kontroler aplikacji: scena, widok, interakcja, panele, worker.
+ */
+
+import { Scene, PRESETS, buildPreset, planeWaveSource, beamSource, newId } from './scene.js';
+import { FieldView } from '../render/fieldview.js';
+import { COLORMAPS, buildLUT } from '../render/colormaps.js';
+import { Chart, fft } from '../render/chart.js';
+import { buildGridMaterialMap } from '../physics/grid.js';
+import { preflight, memory2D, recommendGrid } from '../physics/estimator.js';
+import { CODATA, freqFromLambda, photonEnergyEv, bandName, isVisible, formatLength } from '../core/constants.js';
+import { wavelengthToRGB, SOURCE_PRESETS, presetSpectrum } from '../core/spectrum.js';
+import { MAT_BY_ID, MATERIALS, nk } from '../materials/library.js';
+import { validateExpr, EXPR_EXAMPLES } from '../core/expr.js';
+import { POL_PRESETS, jonesFrom, stokes, ellipseFromStokes, poincarePoint } from '../physics/polarization.js';
+import { contains, bounds, equivalentRadius } from '../physics/geometry.js';
+import { initHelp } from './help.js';
+import { makeCylinderCloak, makeCarpetCloak, cloakWarnings } from '../physics/transformoptics.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+// ---------------------------------------------------------------- stan
+const state = {
+  scene: buildPreset('young', 550e-9),
+  view: { cx: 0, cy: 0, scale: 1 },
+  tool: 'select',
+  selection: null,
+  hover: null,
+  drag: null,
+  playing: false,
+  busy: false,
+  frame: null,
+  grid: null,
+  mats: null,
+  dftCount: 0,
+  settings: {
+    cellsPerLambda: 20, pml: 12, precision: 'f32', useDispersion: true,
+    colormap: 'darkdiv', scaleMode: 'lin', viewKind: 'Ez', speed: 40,
+    dftComp: 'Ez', autoRange: true, vmin: -1, vmax: 1,
+  },
+  probeData: null,
+  stats: { steps: 0, t: 0, ms: 0, frames: 0, fps: 0, lastT: 0 },
+  frameCount: 0,
+  metrics: null,
+  abResult: null,
+  keys: new Set(),
+  dimHits: [],      // klikalne etykiety wymiarów (px ekranu)
+  hoverDim: null,
+  hoverHandle: null,
+};
+
+let field, worker, ov, ctx, glc;
+let waiters = [];
+
+// ---------------------------------------------------------------- start
+function init() {
+  ov = $('#ov'); ctx = ov.getContext('2d');
+  glc = $('#gl');
+  field = new FieldView(glc, document.createElement('canvas'));
+  field.setColormap(state.settings.colormap);   // inaczej startuje z viridis, a legenda pokazuje darkdiv
+
+  const sel = $('#cmap');
+  for (const c of COLORMAPS) { const o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); }
+  sel.value = state.settings.colormap;
+  sel.onchange = () => { state.settings.colormap = sel.value; field.setColormap(sel.value); drawLegend(); };
+
+  $('#viewKind').onchange = (e) => {
+    state.settings.viewKind = e.target.value;
+    const signed = ['Ez','Hx','Hy','Ex','Ey','Hz','phase','scattered'].includes(e.target.value);
+    state.settings.colormap = signed ? 'darkdiv' : 'viridis';
+    $('#cmap').value = state.settings.colormap; field.setColormap(state.settings.colormap);
+    drawLegend();
+  };
+  $('#scaleMode').onchange = (e) => { state.settings.scaleMode = e.target.value; drawLegend(); };
+
+  $('#lambda').oninput = () => setLambda();
+  $('#lambdaUnit').onchange = () => setLambda();
+
+  $('#btnPlay').onclick = togglePlay;
+  $('#btnStep').onclick = () => stepOnce();
+  $('#btnReset').onclick = () => resetSim();
+  $('#speed').oninput = (e) => { state.settings.speed = +e.target.value; $('#speedVal').textContent = e.target.value; };
+  $('#btnPng').onclick = exportPNG;
+  $('#btnSave').onclick = saveProject;
+  $('#btnLoad').onclick = () => $('#fileInput').click();
+  $('#fileInput').onchange = loadProject;
+  $('#btnHelp').onclick = () => showModal(helpHTML());
+  $('#btnAB').onclick = () => runAB();
+
+  for (const t of $$('#toolbar .tool[data-tool]')) {
+    t.onclick = () => setTool(t.dataset.tool);
+  }
+  $('#btnAdd').onclick = (e) => { e.stopPropagation(); $('#addMenu').classList.toggle('hidden'); };
+  for (const it of $$('#addMenu .menuItem')) it.onclick = () => { addByKind(it.dataset.add); $('#addMenu').classList.add('hidden'); };
+  document.addEventListener('click', () => { $('#addMenu').classList.add('hidden'); $('#ctxMenu').classList.add('hidden'); });
+
+  for (const b of $$('#tabs button')) b.onclick = () => { $$('#tabs button').forEach((x) => x.classList.toggle('active', x === b)); renderPanel(); };
+
+  initHelp();
+  $('#btnNew').onclick = newSimulation;
+  setupWorker();
+  setupMouse();
+  window.addEventListener('resize', onResize);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', (e) => state.keys.delete(e.key.toLowerCase()));
+
+  onResize();
+  fitView();
+  onResize();
+  rebuild();
+  renderPanel();
+  updateLambdaInfo();
+  requestAnimationFrame(loop);
+  setInterval(() => { if (state.playing && !state.busy) refreshProbes(); }, 700);
+}
+
+// ---------------------------------------------------------------- worker
+function setupWorker() {
+  // ?v=... : Workery mają osobny cache niż strony; bez tego stary kod zostaje w pamięci
+  worker = new Worker(new URL('../worker/solver.worker.js?v=' + Date.now(), import.meta.url), { type: 'module' });
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'frame') {
+      state.busy = false;
+      state.stats.steps = m.step; state.stats.t = m.t; state.stats.ms = m.ms;
+      state.stats.frames++;
+      const now = performance.now();
+      if (now - state.stats.lastT > 500) {
+        state.stats.fps = (state.stats.frames * 1000) / (now - state.stats.lastT);
+        state.stats.frames = 0; state.stats.lastT = now;
+        $('#fpsBadge').textContent = `${(1000 * m.steps / Math.max(1e-3, m.ms)).toFixed(0)} kroków/s · ${state.stats.fps.toFixed(0)} FPS`;
+      }
+      showFrame(m.buf);
+      $('#roStep').textContent = m.step.toLocaleString();
+      const dxm = state.grid?.dx || 1e-9;
+      $('#roTime').textContent = (m.t * dxm / 299792458 * 1e15).toFixed(2);
+      worker.postMessage({ type: 'recycle', buf: m.buf }, [m.buf.buffer]);
+      resolveWaiters('frame', m);
+    } else if (m.type === 'built') {
+      state.grid = { ...state.grid, dt: m.dt };
+      const dxm2 = state.grid?.dx || 1e-9;
+      $('#roDt').textContent = (m.dt * dxm2 / 299792458 * 1e15).toFixed(2) + ' as';
+      resolveWaiters('built', m);
+    } else if (m.type === 'metrics') {
+      resolveWaiters('metrics', m);
+    } else if (m.type === 'lineProfile') {
+      const o = state.scene.byId(m.id);
+      if (o) { o._profile = m; drawOverlay(); if (state.selection === m.id) renderPanel(); }
+      resolveWaiters('lineProfile', m);
+    } else if (m.type === 'probes') {
+      state.probeData = m;
+      resolveWaiters('probes', m);
+      paintProbeChart(m);
+    } else if (m.type === 'error') {
+      state.busy = false;
+      console.error('worker:', m.message, m.stack);
+      hud(`Błąd solvera: ${m.message}`, 'err');
+      resolveWaiters('error', m);
+    }
+  };
+}
+
+function waitFor(type) { return new Promise((res) => waiters.push({ type, res })); }
+function resolveWaiters(type, msg) {
+  const keep = [];
+  for (const w of waiters) {
+    if (w.type !== type) { keep.push(w); continue; }
+    if (w.filter && !w.filter(msg)) { keep.push(w); continue; }   // np. konkretny ekran
+    w.res(msg);
+  }
+  waiters = keep;
+}
+
+// ---------------------------------------------------------------- budowa sceny
+function computeGrid() {
+  const s = state.scene;
+  const lam = s.lambda;
+  let nMax = 1;
+  for (const o of s.objects) {
+    if (o.hidden || o.__tensor) continue;
+    const id = o.material?.id;
+    if (id && MAT_BY_ID[id] && id !== 'pec' && id !== 'pmc') { const { n } = nk(id, lam); if (isFinite(n) && n < 20) nMax = Math.max(nMax, n); }
+    if (o.material?.exprs?.eps) {
+      const c = validateExpr(o.material.exprs.eps);
+      if (c.ok && c.sample > 0) nMax = Math.max(nMax, Math.sqrt(c.sample));
+    }
+  }
+  nMax = Math.min(4, Math.max(1, nMax));
+  const dx = lam / (state.settings.cellsPerLambda * nMax);
+  const nx = Math.max(32, Math.round(s.domain.W / dx));
+  const ny = Math.max(32, Math.round(s.domain.H / dx));
+  s.domain.W = nx * dx; s.domain.H = ny * dx;
+  return { nx, ny, dx, lambda: lam, lambdaCells: lam / dx, fNorm: dx / lam, nMax, cellsPerLambda: lam / dx };
+}
+
+function rebuild() {
+  if (state.busy) return Promise.resolve();
+  const g = computeGrid();
+  state.grid = g;
+  $('#roCells').textContent = g.lambdaCells.toFixed(1);
+  const mats = buildGridMaterialMap(state.scene, g.nx, g.ny, { useDispersion: state.settings.useDispersion, samples: 4 });
+  state.mats = mats;
+  // CFL: prędkość fazowa w ośrodku = 1/sqrt(εμ). Materiały ε<1 (ENZ, płaszcze) wymagają mniejszego dt.
+  let minEps = 1, minMu = 1;
+  for (let p = 0; p < mats.ieZZ.length; p += 3) {
+    const e = 1 / mats.ieZZ[p]; if (e > 1e-3 && e < minEps) minEps = e;
+    const ex = 1 / mats.ieXX[p], ey = 1 / mats.ieYY[p];
+    if (ex > 1e-3 && ex < minEps) minEps = ex;
+    if (ey > 1e-3 && ey < minEps) minEps = ey;
+    const m = 1 / mats.imZZ[p]; if (m > 1e-3 && m < minMu) minMu = m;
+    const mx = 1 / mats.imXX[p]; if (mx > 1e-3 && mx < minMu) minMu = mx;
+  }
+  const dtScale = Math.max(0.08, Math.min(1, Math.sqrt(Math.max(1e-6, minEps * minMu))));
+  const dtNorm = 0.99 / Math.SQRT2 * dtScale;
+  state.dtScale = dtScale;
+
+  const sources = [];
+  const lam = state.scene.lambda;
+  for (const src of state.scene.sources) {
+    const spec = { ...src, wave: { ...src.wave, f: g.fNorm, amp: src.wave?.amp ?? 1 } };
+    if (src.boxWorld) {
+      const b = src.boxWorld;
+      spec.box = {
+        i0: Math.max(1, Math.round(b.x0 / g.dx)), i1: Math.min(g.nx - 2, Math.round(b.x1 / g.dx)),
+        j0: Math.max(1, Math.round(b.y0 / g.dx)), j1: Math.min(g.ny - 2, Math.round(b.y1 / g.dx)),
+      };
+      delete spec.boxWorld;
+    }
+    if (src.ixWorld !== undefined) {
+      spec.ix = Math.round(src.ixWorld / g.dx); spec.iy = Math.round(src.iyWorld / g.dx);
+      spec.halfWidth = Math.max(1, Math.round(src.halfWidthWorld / g.dx));
+      delete spec.ixWorld; delete spec.iyWorld; delete spec.halfWidthWorld;
+    }
+    sources.push(spec);
+  }
+
+  const probes = state.scene.probes.map((p) => ({ ix: p.x / g.dx, iy: p.y / g.dx, comp: p.comp || 'Ez', name: p.name }));
+  const viewKind = state.settings.viewKind;
+  const comp = state.scene.pol === 'TMz' ? 'Ez' : 'Hz';
+  const dfts = [{ comp, f: g.fNorm }];
+  // NTFF potrzebuje obu składowych H (dla TMz) / E (dla TEz) — dodajemy gdy jest fala płaska
+  const hasTFSF = state.scene.sources.some((s2) => s2.type === 'tfsf' || s2.boxWorld);
+  if (hasTFSF) {
+    if (state.scene.pol === 'TMz') dfts.push({ comp: 'Hx', f: g.fNorm }, { comp: 'Hy', f: g.fNorm });
+    else dfts.push({ comp: 'Ex', f: g.fNorm }, { comp: 'Ey', f: g.fNorm });
+  }
+  const warmup = Math.round(Math.max(6 / g.fNorm, 60) / g.dt * 0.35);
+
+  // ostrzeżenia preflight
+  const pf = preflight({
+    nx: g.nx, ny: g.ny, lambdaCells: g.lambdaCells, dt: 0.99 / Math.SQRT2,
+    steps: Math.round(30 / g.fNorm), precision: state.settings.precision, dfts: 1, pml: state.settings.pml,
+  });
+  drawHud(pf.warnings);
+  if (dtScale < 0.75) hud(`CFL: ε_min·μ_min = ${(minEps*minMu).toExponential(2)} → dt zmniejszony ×${(1/dtScale).toFixed(1)} (symulacja wolniejsza). Fizyka wymaga tego dla ε<1.`, 'info');
+
+  state.busy = true;
+  const built = waitFor('built');
+  worker.postMessage({
+    type: 'build',
+    cfg: { nx: g.nx, ny: g.ny, pol: state.scene.pol, precision: state.settings.precision, courant: 0.99, dt: dtNorm, periodicX: false, pml: { npml: state.settings.pml, m: 3, kappaMax: 5, alphaMax: 0.05, R0: 1e-7 } },
+    mats: { ieXX: mats.ieXX, ieXY: mats.ieXY, ieYY: mats.ieYY, ieZZ: mats.ieZZ, imXX: mats.imXX, imXY: mats.imXY, imYY: mats.imYY, imZZ: mats.imZZ },
+    dispGroups: mats.dispGroups,
+    sources, probes, dfts, warmup,
+  });
+  const done = built.then(() => { state.busy = false; });
+  fitFieldCanvas();
+  renderPanel();          // renderPanel ma własny try/catch, więc busy zawsze się zwolni
+  return done;
+}
+
+// ---------------------------------------------------------------- pętla
+function loop() {
+  requestAnimationFrame(loop);
+  if (state.playing && !state.busy) {
+    state.busy = true;
+    worker.postMessage({ type: 'run', steps: Math.max(1, state.settings.speed), display: { kind: state.settings.viewKind, comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
+  }
+}
+function newSimulation() {
+  const sc = state.scene;
+  const busy = sc.objects.length || sc.sources.length || sc.probes.length;
+  if (busy && !confirm('Nowa symulacja — usunąć wszystkie obiekty, źródła i sondy?')) return;
+  const lam = sc.lambda;
+  state.scene = new Scene();
+  state.scene.lambda = lam;
+  state.scene.domain = { W: 24 * lam, H: 16 * lam };
+  state.selection = null; state.hover = null; state.hoverDim = null; state.hoverHandle = null;
+  state.metrics = null; state.abResult = null;
+  state.playing = false; $('#btnPlay').textContent = '▶';
+  state.stats.steps = 0; state.stats.t = 0;
+  $('#roStep').textContent = '0'; $('#roTime').textContent = '0';
+  fitView(); rebuild(); drawOverlay(); renderPanel();
+  hud('Nowa, pusta symulacja. Dodaj źródło (S) i obiekty (+).', 'info');
+}
+
+function togglePlay() {
+  state.playing = !state.playing;
+  $('#btnPlay').textContent = state.playing ? '❚❚' : '▶';
+}
+function stepOnce() {
+  if (state.busy) return;
+  state.busy = true;
+  worker.postMessage({ type: 'run', steps: state.settings.speed, display: { kind: state.settings.viewKind, comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
+}
+function resetSim() { worker.postMessage({ type: 'reset' }); state.stats.steps = 0; showFrame(state.frame); }
+
+// ---------------------------------------------------------------- rysowanie pola
+function showFrame(buf) {
+  if (!buf || !state.grid) return;
+  state.frame = buf;
+  state.frameCount = (state.frameCount || 0) + 1;
+  const g = state.grid;
+  if (glc.width !== g.nx || glc.height !== g.ny) {
+    glc.width = g.nx; glc.height = g.ny;
+    if (field.useGL) field.gl.viewport(0, 0, g.nx, g.ny);
+  }
+  field.upload(buf, g.nx, g.ny);
+  if (state.settings.autoRange) autoRange(buf);
+  field.render({
+    vmin: state.settings.vmin, vmax: state.settings.vmax,
+    mode: state.settings.scaleMode === 'db' ? 2 : 0,
+  });
+  drawLegend();
+  fitFieldCanvas();
+  if (state.scene.objects.some((o) => o.isScreen) && performance.now() > (state.nextScreenAt || 0)) {
+    state.nextScreenAt = performance.now() + 500; refreshScreens();
+  }
+}
+
+function autoRange(buf) {
+  // percentyle 1/99 — odporne na punkty osobliwe
+  const n = buf.length;
+  const step = Math.max(1, Math.floor(n / 4000));
+  const vals = [];
+  for (let i = 0; i < n; i += step) vals.push(buf[i]);
+  vals.sort((a, b) => a - b);
+  const q = (p) => vals[Math.floor(p * (vals.length - 1))];
+  let lo = q(0.01), hi = q(0.99);
+  const kind = state.settings.viewKind;
+  const signed = ['Ez', 'Hx', 'Hy', 'Ex', 'Ey', 'Hz', 'phase', 'scattered'].includes(kind);
+  if (signed) {
+    const m = Math.max(Math.abs(lo), Math.abs(hi), 1e-9);
+    // EMA: maksimum chwilowe fali oscyluje w okresie, więc skokowa zmiana skali
+    // migocze i "wyprana" wygląda jak wygaszenie. Wygładzamy.
+    const cur = state.settings.vmax;
+    const first = state.frameCount < 3 || !(cur > 0);
+    const m2 = first ? m : cur + 0.10 * (m - cur);
+    state.settings.vmin = -m2; state.settings.vmax = m2;
+  } else if (kind === 'eps' || kind === 'mu') {
+    state.settings.vmin = -2; state.settings.vmax = 6;
+  } else {
+    if (!(hi > lo)) { hi = lo + 1e-9; }
+    state.settings.vmin = 0; state.settings.vmax = hi;
+  }
+  if (state.settings.scaleMode === 'db') { state.settings.vmin = -40; state.settings.vmax = 0; }
+}
+
+function drawLegend() {
+  const lut = buildLUT(state.settings.colormap);
+  const grad = [];
+  for (let i = 0; i <= 10; i++) {
+    const k = Math.round((i / 10) * 255);
+    grad.push(`rgb(${lut[k * 4]},${lut[k * 4 + 1]},${lut[k * 4 + 2]}) ${i * 10}%`);
+  }
+  $('#legendBar').style.background = `linear-gradient(90deg, ${grad.join(',')})`;
+  const k = state.settings.viewKind;
+  const unit = { scattered: 'pole rozproszone', Ez: 'V/m (norm.)', Hy: 'A/m (norm.)', absE: '|E|', absE2: '|E|²', eps: 'ε_r', mu: 'μ_r', energy: 'u (norm.)', S: '|S|' }[k] || '';
+  $('#legendUnit').textContent = unit;
+  $('#legMin').textContent = fmtNum(state.settings.vmin);
+  $('#legMax').textContent = fmtNum(state.settings.vmax);
+}
+const fmtNum = (v) => (!isFinite(v) ? '—' : Math.abs(v) < 1e-3 || Math.abs(v) >= 1e4 ? v.toExponential(1) : v.toFixed(3));
+
+function fitFieldCanvas() {
+  if (!state.grid) return;
+  const [x0, y0] = w2s(0, state.scene.domain.H);
+  const [x1, y1] = w2s(state.scene.domain.W, 0);
+  glc.style.left = `${x0}px`; glc.style.top = `${y0}px`;
+  glc.style.width = `${Math.max(1, x1 - x0)}px`; glc.style.height = `${Math.max(1, y1 - y0)}px`;
+}
+
+// ---------------------------------------------------------------- widok
+function w2s(x, y) {
+  const v = state.view;
+  const W = ov.clientWidth, H = ov.clientHeight;
+  return [(x - v.cx) * v.scale + W / 2, H / 2 - (y - v.cy) * v.scale];
+}
+function s2w(sx, sy) {
+  const v = state.view;
+  const W = ov.clientWidth, H = ov.clientHeight;
+  return [(sx - W / 2) / v.scale + v.cx, (H / 2 - sy) / v.scale + v.cy];
+}
+function fitView() {
+  const W = ov.clientWidth || 800, H = ov.clientHeight || 600;
+  const s = state.scene;
+  state.view.scale = Math.min((W - 40) / s.domain.W, (H - 40) / s.domain.H);
+  state.view.cx = s.domain.W / 2; state.view.cy = s.domain.H / 2;
+}
+
+function onResize() {
+  ov.width = ov.clientWidth; ov.height = ov.clientHeight;
+  drawOverlay(); fitFieldCanvas();
+}
+
+// ---------------------------------------------------------------- overlay
+function drawOverlay() {
+  if (!ctx) return;
+  const W = ov.width, H = ov.height;
+  ctx.clearRect(0, 0, W, H);
+  state.dimHits = [];
+  const s = state.scene;
+  // obramowanie domeny
+  const [ax, ay] = w2s(0, s.domain.H), [bx, by] = w2s(s.domain.W, 0);
+  ctx.strokeStyle = '#1d2c40'; ctx.lineWidth = 1;
+  ctx.strokeRect(ax, ay, bx - ax, by - ay);
+
+  for (const o of s.objects) {
+    if (o.hidden) continue;
+    const sel = state.selection === o.id;
+    drawObject(o, sel);
+  }
+  // źródła
+  for (const src of s.sources) drawSource(src);
+  for (const o of s.objects) if (o.isScreen) drawScreen(o);
+  for (const p of s.probes) {
+    const [x, y] = w2s(p.x, p.y);
+    // pierścień + krzyżyk: widoczne na każdym tle
+    ctx.strokeStyle = '#000a'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#f7b32b'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x - 2, y); ctx.moveTo(x + 2, y); ctx.lineTo(x + 9, y);
+    ctx.moveTo(x, y - 9); ctx.lineTo(x, y - 2); ctx.moveTo(x, y + 2); ctx.lineTo(x, y + 9); ctx.stroke();
+    ctx.fillStyle = '#f7b32b'; ctx.font = 'bold 10px ui-monospace';
+    ctx.fillText(p.name || 'sonda', x + 10, y - 6);
+  }
+  drawScaleBar();
+}
+
+/** Pasek skali (linijka) w prawym dolnym rogu. */
+function drawScaleBar() {
+  const lam = state.scene.lambda;
+  const W = ov.width, H = ov.height;
+  const worldLen = 120 / state.view.scale;
+  const nL = worldLen / lam;
+  const nice = [0.25, 0.5, 1, 2, 5, 10, 20, 50].reduce((a, b) => (Math.abs(Math.log(b / nL)) < Math.abs(Math.log(a / nL)) ? b : a), 1);
+  const px = nice * lam * state.view.scale;
+  const x = W - px - 18, y = H - 22;
+  ctx.strokeStyle = '#8296b0'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x, y); ctx.lineTo(x + px, y); ctx.lineTo(x + px, y - 4); ctx.stroke();
+  ctx.fillStyle = '#8296b0'; ctx.font = '10px ui-monospace';
+  ctx.fillText(`${nice}λ = ${(nice * lam * 1e9).toFixed(0)} nm`, x, y - 7);
+}
+
+function drawObject(o, sel) {
+  const pts = localPts(o).map(([lx, ly]) => {
+    const c = Math.cos(o.rot || 0), sn = Math.sin(o.rot || 0);
+    return w2s(o.x + lx * c - ly * sn, o.y + lx * sn + ly * c);
+  });
+  const mat = o.__tensor ? { color: '#7cf' } : (MAT_BY_ID[o.material?.id] || { color: '#889' });
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = hexA(mat.color || '#8899aa', o.__tensor ? 0.22 : 0.42);
+  ctx.fill();
+  ctx.strokeStyle = sel ? '#4cc9f0' : hexA(mat.color || '#8899aa', 0.95);
+  ctx.lineWidth = sel ? 2 : 1.2;
+  ctx.stroke();
+
+  const b = bounds(o);
+  const [x0, y0] = w2s(b.minx, b.maxy), [x1, y1] = w2s(b.maxx, b.miny);
+  if (sel) {
+    // 8 uchwytów, z podświetleniem tego pod kursorem
+    for (const [nm, hx, hy] of handlePoints(o)) {
+      const [px, py] = w2s(hx, hy);
+      const s = state.hoverHandle === nm ? 5 : 4;
+      ctx.fillStyle = state.hoverHandle === nm ? '#4cc9f0' : '#0b111c';
+      ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px - s, py - s, 2 * s, 2 * s, 1.5);
+      else ctx.rect(px - s, py - s, 2 * s, 2 * s);
+      ctx.fill(); ctx.stroke();
+    }
+    // KLIKALNE etykiety wymiarów (chip nad górną krawędzią i po prawej)
+    const wtxt = `${(o.w * 1e9).toFixed(0)} nm · ${(o.w / state.scene.lambda).toFixed(2)}λ`;
+    const htxt = `${(o.h * 1e9).toFixed(0)} nm · ${(o.h / state.scene.lambda).toFixed(2)}λ`;
+    const rw = dimChip(wtxt, (x0 + x1) / 2, y0 - 13, 'center', state.hoverDim === `w:${o.id}`);
+    state.dimHits.push({ id: o.id, axis: 'w', ...rw });
+    const rh = dimChip(htxt, x1 + 14, (y0 + y1) / 2, 'left', state.hoverDim === `h:${o.id}`);
+    state.dimHits.push({ id: o.id, axis: 'h', ...rh });
+    ctx.fillStyle = '#8296b0'; ctx.font = '10px ui-monospace';
+    ctx.fillText(o.name || o.type, x0, y1 + 14);
+  } else if (state.hover === o.id) {
+    ctx.fillStyle = '#4cc9f0'; ctx.font = '10.5px ui-monospace';
+    ctx.fillText(`${(o.w * 1e9).toFixed(0)} nm · ${(o.w / state.scene.lambda).toFixed(2)}λ`, x0, y0 - 6);
+    ctx.fillText(`${(o.h * 1e9).toFixed(0)} nm · ${(o.h / state.scene.lambda).toFixed(2)}λ`, x1 + 5, (y0 + y1) / 2);
+    ctx.fillStyle = '#8296b0';
+    ctx.fillText(o.name || o.type, x0, y1 + 12);
+  }
+}
+
+/** Chip z wymiarem: rysuje tło + tekst, zwraca prostokąt w px (do hit-testu). */
+function dimChip(text, cx, cy, align = 'center', hot = false) {
+  ctx.font = '600 10.5px ui-monospace';
+  const tw = ctx.measureText(text).width;
+  const w = tw + 12, h = 17;
+  const x = align === 'center' ? cx - w / 2 : cx;
+  const y = cy - h / 2;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, 4); else ctx.rect(x, y, w, h);
+  ctx.fillStyle = hot ? '#12303f' : '#0b111cdd';
+  ctx.fill();
+  ctx.strokeStyle = hot ? '#4cc9f0' : '#24384f';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = hot ? '#9fe8ff' : '#6fd0f0';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + 6, y + h / 2 + 0.5);
+  ctx.textBaseline = 'alphabetic';
+  return { x, y, w, h };
+}
+
+function dimUnderPointer(sx, sy) {
+  for (const d of state.dimHits) {
+    if (sx >= d.x && sx <= d.x + d.w && sy >= d.y && sy <= d.y + d.h) return d;
+  }
+  return null;
+}
+
+/** Parsuje wpisany wymiar: "350", "350 nm", "1.2λ", "0.5 µm", "1e-6 m". Domyślnie nm. */
+function parseDim(str) {
+  let s = String(str).trim().replace(',', '.');
+  if (!s) return NaN;
+  if (s.includes('λ') || /lambda/i.test(s)) {
+    return parseFloat(s.replace(/[λ]|lambda/gi, '')) * state.scene.lambda;
+  }
+  const m = s.match(/^([+-]?[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?)\s*([a-zA-ZµÅ]*)$/);
+  if (!m) return NaN;
+  const v = parseFloat(m[1]);
+  const u = m[2] || 'nm';
+  const f = { nm: 1e-9, um: 1e-6, 'µm': 1e-6, mm: 1e-3, cm: 1e-2, m: 1, pm: 1e-12 }[u];
+  return f === undefined ? NaN : v * f;
+}
+
+/** Otwiera edytor inline nad etykietą wymiaru. */
+function startDimEdit(hit) {
+  const o = state.scene.byId(hit.id);
+  if (!o) return;
+  const cur = hit.axis === 'w' ? o.w : o.h;
+  const inp = document.createElement('input');
+  inp.className = 'dimEdit mono';
+  inp.value = (cur * 1e9).toFixed(1);
+  const st = $('#stage'), r = st.getBoundingClientRect();
+  inp.style.left = `${hit.x + 2}px`;
+  inp.style.top = `${hit.y - 2}px`;
+  inp.style.width = `${Math.max(92, hit.w + 26)}px`;
+  st.appendChild(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  const close = (apply) => {
+    if (done) return;
+    done = true;
+    if (apply) {
+      const v = parseDim(inp.value);
+      if (isFinite(v) && v > 0) {
+        if (hit.axis === 'w') o.w = v; else o.h = v;
+        rebuild();
+      } else {
+        hud(`Nie rozumiem wymiaru "${inp.value}" — użyj np. "350", "350 nm", "1.2λ".`, 'err');
+      }
+    }
+    inp.remove();
+    drawOverlay();
+    renderPanel();
+  };
+  inp.onblur = () => close(true);
+  inp.onkeydown = (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') { ev.preventDefault(); close(true); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); close(false); }
+  };
+  void r;
+}
+
+function drawScreen(o) {
+  const [a2, b2] = screenEndpoints(o);
+  const [ax, ay] = w2s(a2[0], a2[1]), [bx, by] = w2s(b2[0], b2[1]);
+  const prof = o._profile;
+  const nx = bx - ax, ny = by - ay, len = Math.hypot(nx, ny) || 1;
+  const tx = nx / len, ty = ny / len;
+  const px = -ty, py = tx;
+  // subtelny pasek prążków wzdłuż ekranu (bez wykresu — ten jest w panelu)
+  if (prof) {
+    const mx = prof.max || 1e-30;
+    for (let k = 0; k < prof.n; k++) {
+      const t = k / (prof.n - 1);
+      const I = Math.min(1, Math.sqrt(prof.I[k] / mx));
+      const x = ax + nx * t, y = ay + ny * t;
+      const L = 1 + 5 * I;
+      ctx.strokeStyle = `rgba(200,255,225,${(0.10 + 0.55 * I).toFixed(3)})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + px * L, y + py * L); ctx.stroke();
+    }
+  }
+  // sama linia ekranu — grubsza, żeby było widać i łatwiej trafić
+  ctx.strokeStyle = '#3ddc97'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  ctx.fillStyle = 'rgba(61,220,151,0.9)'; ctx.font = '10px ui-monospace';
+  ctx.fillText('ekran', (ax + bx) / 2 + 7, (ay + by) / 2 + 3);
+}
+
+function drawSource(src) {
+  if (src.boxWorld) {
+    const b = src.boxWorld;
+    const [x0, y0] = w2s(b.x0, b.y1), [x1, y1] = w2s(b.x1, b.y0);
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = '#f7b32b88'; ctx.lineWidth = 1;
+    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); ctx.setLineDash([]);
+    // strzałki kierunku
+    const ang = (src.angle || 0) * Math.PI / 180;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    ctx.strokeStyle = '#f7b32b'; ctx.beginPath(); ctx.moveTo(cx - 20 * Math.cos(ang), cy + 20 * Math.sin(ang));
+    ctx.lineTo(cx + 20 * Math.cos(ang), cy - 20 * Math.sin(ang)); ctx.stroke();
+    ctx.fillStyle = '#f7b32b'; ctx.font = '10px ui-monospace';
+    ctx.fillText(`TF/SF θ=${(src.angle || 0).toFixed(0)}°`, x0 + 4, y0 - 4);
+  } else if (src.ixWorld !== undefined) {
+    const [x, y] = w2s(src.ixWorld, src.iyWorld);
+    ctx.strokeStyle = '#f7b32b'; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14); ctx.stroke();
+    ctx.fillStyle = '#f7b32b'; ctx.fillText('wiązka', x + 4, y + 4);
+  }
+}
+
+const hexA = (hex, a) => {
+  if (hex.startsWith('rgb')) return hex.replace('rgb(', 'rgba(').replace(')', `,${a})`);
+  const h = hex.replace('#', '');
+  const v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  return `rgba(${parseInt(v.slice(0, 2), 16)},${parseInt(v.slice(2, 4), 16)},${parseInt(v.slice(4, 6), 16)},${a})`;
+};
+
+function localPts(o) {
+  const { w, h } = o;
+  if (o.type === 'circle' || o.type === 'ellipse') {
+    const pts = [];
+    for (let i = 0; i < 48; i++) { const t = (i / 48) * Math.PI * 2; pts.push([(w / 2) * Math.cos(t), (h / 2) * Math.sin(t)]); }
+    return pts;
+  }
+  if (o.shape === 'ring') {
+    const r = w / 2, ri = (o.inner ?? 0.5) * r, pts = [];
+    for (let i = 0; i < 48; i++) { const t = (i / 48) * Math.PI * 2; pts.push([r * Math.cos(t), r * Math.sin(t)]); }
+    return pts;
+  }
+  if (o.points && (o.type === 'polygon' || o.type === 'path')) return o.points.map(([u, v]) => [u * w, v * h]);
+  if (o.type === 'triangle') return [[-w / 2, -h / 2], [w / 2, -h / 2], [0, h / 2]];
+  return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
+}
+
+// ---------------------------------------------------------------- interakcja
+function setupMouse() {
+  let pan = null;
+  ov.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const [wx, wy] = s2w(e.offsetX, e.offsetY);
+    const k = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    state.view.scale *= k;
+    const [nx, ny] = s2w(e.offsetX, e.offsetY);
+    state.view.cx += wx - nx; state.view.cy += wy - ny;
+    drawOverlay(); fitFieldCanvas();
+  }, { passive: false });
+
+  ov.addEventListener('mousedown', (e) => {
+    const [wx, wy] = s2w(e.offsetX, e.offsetY);
+    if (e.button === 1 || state.tool === 'pan' || state.keys.has('h')) { pan = { x: e.offsetX, y: e.offsetY }; ov.style.cursor = 'grabbing'; return; }
+    if (e.button === 2) { showContextMenu(e, wx, wy); return; }
+    if (state.tool === 'probe') {
+      state.scene.probes.push({ x: wx, y: wy, comp: 'Ez', name: 'sonda ' + (state.scene.probes.length + 1) });
+      rebuild(); drawOverlay(); return;
+    }
+    if (state.tool === 'screen') {
+      if (!hitTest(wx, wy, e.offsetX, e.offsetY)) { addScreen(wx, wy); return; }
+      // trafiono obiekt -> normalne zaznaczanie/przesuwanie
+    }
+    if (state.tool === 'select' || state.tool === 'screen') {
+      // 0) klik w etykietę wymiaru -> edycja inline
+      const dim = dimUnderPointer(e.offsetX, e.offsetY);
+      if (dim) { startDimEdit(dim); return; }
+      // 1) uchwyt zaznaczonego obiektu ma priorytet (tak jak w edytorach wektorowych)
+      const hSel = handleUnderPointer(e.offsetX, e.offsetY);
+      if (hSel) {
+        const o = state.scene.byId(state.selection);
+        state.drag = { id: o.id, mode: 'resize', handle: hSel, startX: wx, startY: wy, o0: { x: o.x, y: o.y, w: o.w, h: o.h } };
+        ov.style.cursor = HANDLE_CURSOR[hSel];
+        return;
+      }
+      const hit = hitTest(wx, wy, e.offsetX, e.offsetY);
+      if (hit) {
+        state.selection = hit.id;
+        state.drag = { id: hit.id, mode: 'move', startX: wx, startY: wy, o0: { x: hit.x, y: hit.y, w: hit.w, h: hit.h } };
+        ov.style.cursor = 'move';
+        renderPanel(); drawOverlay();
+      } else {
+        state.selection = null; drawOverlay(); renderPanel();
+      }
+    }
+  });
+
+  ov.addEventListener('mousemove', (e) => {
+    const [wx, wy] = s2w(e.offsetX, e.offsetY);
+    if (pan) {
+      state.view.cx -= (e.offsetX - pan.x) / state.view.scale;
+      state.view.cy += (e.offsetY - pan.y) / state.view.scale;
+      pan = { x: e.offsetX, y: e.offsetY };
+      drawOverlay(); fitFieldCanvas(); return;
+    }
+    if (state.drag) {
+      const o = state.scene.byId(state.drag.id);
+      if (!o) return;
+      let dx = wx - state.drag.startX, dy = wy - state.drag.startY;
+      if (state.drag.mode === 'move') {
+        if (state.keys.has('x')) dy = 0;   // blokada osi
+        if (state.keys.has('y')) dx = 0;
+        o.x = state.drag.o0.x + dx; o.y = state.drag.o0.y + dy;
+      } else {
+        applyResize(o, state.drag, wx, wy, e.shiftKey);
+      }
+      drawOverlay();
+      return;
+    }
+    // hover: etykieta wymiaru > uchwyt > obiekt > tło
+    const dim = dimUnderPointer(e.offsetX, e.offsetY);
+    if (dim) {
+      const key = `${dim.axis}:${dim.id}`;
+      if (state.hoverDim !== key) { state.hoverDim = key; drawOverlay(); }
+      ov.style.cursor = 'text';
+      return;
+    }
+    if (state.hoverDim) { state.hoverDim = null; drawOverlay(); }
+    const hSel = handleUnderPointer(e.offsetX, e.offsetY);
+    if (hSel) {
+      if (state.hoverHandle !== hSel) { state.hoverHandle = hSel; drawOverlay(); }
+      ov.style.cursor = HANDLE_CURSOR[hSel];
+      return;
+    }
+    if (state.hoverHandle) { state.hoverHandle = null; drawOverlay(); }
+    const hit = hitTest(wx, wy, e.offsetX, e.offsetY);
+    const id = hit ? hit.id : null;
+    if (id !== state.hover) { state.hover = id; drawOverlay(); }
+    ov.style.cursor = hit ? 'move' : (state.tool === 'pan' ? 'grab' : 'crosshair');
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (state.drag) {
+      state.drag = null;
+      ov.style.cursor = 'default';
+      rebuild();
+    }
+    pan = null;
+  });
+  ov.addEventListener('dblclick', () => { if (state.selection) { selectTab('mat'); } });
+  ov.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+/** Kursory dla uchwytów (nazwy jak w edytorach wektorowych). */
+const HANDLE_CURSOR = {
+  nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize',
+  n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
+};
+
+/** Pozycje 8 uchwytów w świecie: róg + środek krawędzi. */
+function handlePoints(o) {
+  const b = bounds(o);
+  const mx = (b.minx + b.maxx) / 2, my = (b.miny + b.maxy) / 2;
+  return [
+    ['nw', b.minx, b.maxy], ['n', mx, b.maxy], ['ne', b.maxx, b.maxy],
+    ['w', b.minx, my], ['e', b.maxx, my],
+    ['sw', b.minx, b.miny], ['s', mx, b.miny], ['se', b.maxx, b.miny],
+  ];
+}
+
+function handleUnderPointer(sx, sy) {
+  const o = state.scene.byId(state.selection);
+  if (!o || o.hidden || o.locked) return null;
+  for (const [nm, x, y] of handlePoints(o)) {
+    const [px, py] = w2s(x, y);
+    if (Math.abs(px - sx) <= 9 && Math.abs(py - sy) <= 9) return nm;
+  }
+  return null;
+}
+
+/**
+ * Skalowanie z zaczepieniem przeciwnej krawędzi (jak w Illustratorze/Figmie).
+ * Shift = zachowanie proporcji. Oś y rośnie w górę, ekran w dół — stąd znaki.
+ */
+function applyResize(o, d, wx, wy, shift) {
+  const o0 = d.o0;
+  let dx = wx - d.startX, dy = wy - d.startY;
+  if (state.keys.has('x')) dy = 0;
+  if (state.keys.has('y')) dx = 0;
+  const h = d.handle;
+  const hasE = h.includes('e'), hasW = h.includes('w');
+  const hasN = h.includes('n'), hasS = h.includes('s');
+  let nw = o0.w, nh = o0.h;
+  if (hasE) nw = o0.w + dx;
+  if (hasW) nw = o0.w - dx;
+  if (hasN) nh = o0.h + dy;
+  if (hasS) nh = o0.h - dy;
+  if (shift && (hasE || hasW) && (hasN || hasS)) {
+    const k = Math.max(nw / Math.max(o0.w, 1e-12), nh / Math.max(o0.h, 1e-12));
+    nw = o0.w * k; nh = o0.h * k;
+  }
+  const min = state.scene.lambda * 0.02;
+  nw = Math.max(min, nw); nh = Math.max(min, nh);
+  const left = o0.x - o0.w / 2, right = o0.x + o0.w / 2;
+  const bottom = o0.y - o0.h / 2, top = o0.y + o0.h / 2;
+  if (hasE) o.x = left + nw / 2;
+  else if (hasW) o.x = right - nw / 2;
+  if (hasN) o.y = bottom + nh / 2;
+  else if (hasS) o.y = top - nh / 2;
+  o.w = nw; o.h = nh;
+}
+
+/** Ekran obserwacyjny: cienki prostokąt, materiał = próżnia (nie wpływa na symulację). */
+function addScreen(wx, wy) {
+  const lam = state.scene.lambda;
+  const o = {
+    id: newId('screen'), type: 'rect', x: wx, y: wy, w: 0.06 * lam, h: 8 * lam, rot: 0,
+    z: 0, d: 1, name: 'ekran obserwacyjny', layer: 'detektory', isScreen: true,
+    material: { id: 'vacuum', exprs: {} },
+  };
+  state.scene.add(o);
+  state.selection = o.id;
+  setTool('select');            // od razu można go przesuwać, a nie stawiać kolejny
+  rebuild(); drawOverlay(); renderPanel();
+  hud('Ekran dodany. Uruchom symulację — prążki pojawią się na ekranie.', 'info');
+  return o;
+}
+
+/** Końce ekranu w świecie (wzdłuż dłuższego boku). */
+function screenEndpoints(o) {
+  const c = Math.cos(o.rot || 0), sn = Math.sin(o.rot || 0);
+  const half = (o.h >= o.w ? o.h : o.w) / 2;
+  const lx = o.h >= o.w ? 0 : half, ly = o.h >= o.w ? half : 0;
+  return [
+    [o.x + lx * c - ly * sn, o.y + lx * sn + ly * c],
+    [o.x - lx * c + ly * sn, o.y - lx * sn - ly * c],
+  ];
+}
+
+function requestScreenProfile(o) {
+  if (!state.grid || state.busy) return;
+  const g = state.grid;
+  const [a, b] = screenEndpoints(o);
+  waiters.push({ type: 'lineProfile', filter: (m) => m.id === o.id, res: () => {} });
+  worker.postMessage({
+    type: 'sampleLine', id: o.id, n: 180,
+    p0: [a[0] / g.dx, a[1] / g.dx], p1: [b[0] / g.dx, b[1] / g.dx],
+    comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz',
+  });
+}
+
+function refreshScreens() {
+  if (!state.grid || state.busy) return;
+  for (const o of state.scene.objects) if (o.isScreen) requestScreenProfile(o);
+}
+
+function hitTest(wx, wy, sx, sy) {
+  const objs = state.scene.objects;
+  for (let i = objs.length - 1; i >= 0; i--) {
+    const o = objs[i];
+    if (o.hidden || o.locked) continue;
+    if (contains(o, wx, wy)) return o;
+    // tolerancja w pikselach: ekran jest cienki (~2 px), więc sam kształt nie wystarcza
+    if (sx !== undefined) {
+      const bb = bounds(o);
+      const [x0, y0] = w2s(bb.minx, bb.maxy), [x1, y1] = w2s(bb.maxx, bb.miny);
+      const pad = 6;
+      if (sx >= x0 - pad && sx <= x1 + pad && sy >= y0 - pad && sy <= y1 + pad) return o;
+    }
+  }
+  return null;
+}
+
+function nearHandle(o, sx, sy) {
+  const b = bounds(o);
+  const corners = [['sw', b.minx, b.miny], ['se', b.maxx, b.miny], ['nw', b.minx, b.maxy], ['ne', b.maxx, b.maxy]];
+  for (const [nm, x, y] of corners) {
+    const [px, py] = w2s(x, y);
+    if (Math.hypot(px - sx, py - sy) < 9) return nm;
+  }
+  return null;
+}
+
+function showContextMenu(e, wx, wy) {
+  const hit = hitTest(wx, wy);
+  const menu = $('#ctxMenu');
+  menu.innerHTML = '';
+  if (!hit) { menu.classList.add('hidden'); return; }
+  state.selection = hit.id;
+  const items = [
+    ['Wymiary…', () => editDims(hit)],
+    ['Materiał / funkcje…', () => { selectTab('mat'); renderPanel(); }],
+    ['Duplikuj', () => { const c = { ...hit, id: newId(hit.type), x: hit.x + 0.6 * state.scene.lambda, name: hit.name + ' (kopia)' }; state.scene.add(c); rebuild(); drawOverlay(); }],
+    ['Szyk (3×3)…', () => { hit.array = { nx: 3, ny: 3, dx: 1.4 * state.scene.lambda, dy: 1.4 * state.scene.lambda }; rebuild(); }],
+    [hit.locked ? 'Odblokuj' : 'Zablokuj', () => { hit.locked = !hit.locked; drawOverlay(); }],
+    [hit.hidden ? 'Pokaż' : 'Ukryj', () => { hit.hidden = !hit.hidden; rebuild(); drawOverlay(); }],
+    ['Usuń', () => { state.scene.remove(hit.id); state.selection = null; rebuild(); drawOverlay(); }],
+  ];
+  for (const [label, fn] of items) {
+    const d = document.createElement('div');
+    d.className = 'menuItem'; d.textContent = label;
+    d.onclick = (ev) => { ev.stopPropagation(); menu.classList.add('hidden'); fn(); renderPanel(); };
+    menu.appendChild(d);
+  }
+  menu.style.left = `${e.clientX}px`; menu.style.top = `${e.clientY}px`;
+  menu.classList.remove('hidden');
+  drawOverlay();
+}
+
+function editDims(o) {
+  const nm = prompt(`Szerokość (nm) — obecnie ${(o.w * 1e9).toFixed(1)}`, (o.w * 1e9).toFixed(1));
+  if (nm !== null) o.w = parseFloat(nm) * 1e-9;
+  const hm = prompt(`Wysokość (nm) — obecnie ${(o.h * 1e9).toFixed(1)}`, (o.h * 1e9).toFixed(1));
+  if (hm !== null) o.h = parseFloat(hm) * 1e-9;
+  rebuild(); drawOverlay(); renderPanel();
+}
+
+function onKeyDown(e) {
+  const k = e.key.toLowerCase();
+  state.keys.add(k);
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+  if (k === ' ') { e.preventDefault(); togglePlay(); }
+  else if (k === 'v') setTool('select');
+  else if (k === 'h') setTool('pan');
+  else if (k === '.') stepOnce();
+  else if (k === 'r') resetSim();
+  else if (k === 'a') $('#addMenu').classList.toggle('hidden');
+  else if (k === 'n') newSimulation();
+  else if (k === 'delete' || k === 'backspace') {
+    if (state.selection) { state.scene.remove(state.selection); state.selection = null; rebuild(); drawOverlay(); renderPanel(); }
+  }
+  else if (k === 'd' && (e.ctrlKey || e.metaKey)) {
+    const o = state.scene.byId(state.selection);
+    if (o) { state.scene.add({ ...o, id: newId(o.type), x: o.x + 0.5 * state.scene.lambda }); rebuild(); }
+  }
+  else if (k === 'f1') { e.preventDefault(); showModal(helpHTML()); }
+  else if (k === 'f') fitView();
+}
+
+function setTool(t) {
+  state.tool = t;
+  for (const b of $$('#toolbar .tool[data-tool]')) b.classList.toggle('active', b.dataset.tool === t);
+  ov.style.cursor = t === 'pan' ? 'grab' : t === 'probe' ? 'cell' : 'crosshair';
+}
+
+// ---------------------------------------------------------------- dodawanie
+function addByKind(kind) {
+  const lam = state.scene.lambda;
+  const s = state.scene;
+  const cx = s.domain.W / 2, cy = s.domain.H / 2;
+  const base = (type, w, h, extra = {}) => s.add({ id: newId(type), type, x: cx, y: cy, w, h, rot: 0, z: 0, d: 1, name: kind, layer: 'obiekty', hidden: false, locked: false, material: { id: 'bk7', exprs: {} }, ...extra });
+  switch (kind) {
+    case 'rect': base('rect', 3 * lam, 3 * lam); break;
+    case 'circle': base('circle', 3 * lam, 3 * lam); break;
+    case 'triangle': base('triangle', 4 * lam, 4 * lam); break;
+    case 'polygon': base('polygon', 3 * lam, 3 * lam, { points: [[0, 0.5], [0.5, -0.5], [-0.5, -0.5]] }); break;
+    case 'ring': base('circle', 4 * lam, 4 * lam, { shape: 'ring', inner: 0.6 }); break;
+    case 'array': {
+      base('circle', 0.4 * lam, 0.4 * lam, { array: { nx: 4, ny: 4, dx: 1.5 * lam, dy: 1.5 * lam }, material: { id: 'ag', exprs: {} } });
+      break;
+    }
+    case 'pc': {
+      for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
+        s.add({ id: newId('rod'), type: 'circle', x: cx + (i - 2) * 1.3 * lam, y: cy + (j - 2) * 1.3 * lam, w: 0.5 * lam, h: 0.5 * lam, rot: 0, z: 0, d: 1, name: 'pręt', layer: 'kryształ', material: { id: 'si', exprs: {} } });
+      }
+      break;
+    }
+    case 'cloak':
+      s.add(makeCylinderCloak({ cx, cy, R1: 1.8 * lam, R2: 5 * lam }));
+      break;
+    case 'carpet':
+      s.add(makeCarpetCloak({ cx, cy: cy - 1.5 * lam, halfWidth: 3.5 * lam, height: 1.1 * lam, H: 2.6 * lam }));
+      break;
+    default: break;
+  }
+  rebuild(); drawOverlay(); renderPanel();
+}
+
+// ---------------------------------------------------------------- λ
+function setLambda() {
+  const v = parseFloat($('#lambda').value);
+  const u = $('#lambdaUnit').value;
+  const lam = v * (u === 'nm' ? 1e-9 : u === 'µm' ? 1e-6 : u === 'mm' ? 1e-3 : 1);
+  if (!isFinite(lam) || lam <= 0) return;
+  state.scene.lambda = lam;
+  // przeskaluj obiekty proporcjonalnie? NIE — obiekty są fizyczne. Tylko domena.
+  updateLambdaInfo();
+  rebuild();
+  drawOverlay();
+}
+
+function updateLambdaInfo() {
+  const lam = state.scene.lambda;
+  const f = freqFromLambda(lam);
+  const ev = photonEnergyEv(lam);
+  const [r, g, b] = wavelengthToRGB(lam);
+  const band = bandName(lam);
+  const vis = isVisible(lam);
+  $('#lambdaInfo').innerHTML =
+    `<span class="swatch" style="background:rgb(${(r * 255) | 0},${(g * 255) | 0},${(b * 255) | 0})"></span>` +
+    `f=<b>${f.toExponential(3)}</b> Hz · E=<b>${ev.toFixed(2)}</b> eV · ${band}${vis ? '' : ' · <b>niewidzialne</b>'}`;
+}
+
+// ---------------------------------------------------------------- pomoc kontekstowa w panelach
+const ROW_HELP = {
+  scene: { 'Domena': 'domW', 'wysokość': 'domH', 'polaryzacja': 'pol' },
+  source: { 'typ': 'srcType', 'kąt [°]': 'srcAngle', 'amplituda': 'srcAmp', 'przebieg': 'srcWave', 'szerokość': 'srcBw', 'kąt pol. [°]': 'polAngle', 'eliptyczność': 'polChi' },
+  mat: { 'szer. [nm]': 'objW', 'wys. [nm]': 'objH', 'obrót [°]': 'objRot', 'z biblioteki': 'matSel', 'ADE': 'useDisp' },
+  num: { 'komórek/λ': 'cpl', 'PML': 'npml', 'precyzja': 'prec', 'ADE': 'dispAll' },
+};
+const TITLE_HELP = {
+  'Materiał': 'matSel',
+  'ε (skalar, izotropowo)': 'eps', 'μ (skalar)': 'mu',
+  'ε_xx (tensor)': 'epsXX', 'ε_yy': 'epsYY', 'ε_xy (anizotropia)': 'epsXY',
+  'μ_xx': 'muXX', 'μ_yy': 'muYY',
+  'Funkcje materiałowe (ε, μ, n)': 'eps',
+  'Metryki rozproszenia': 'runMetrics',
+  'Sygnał sondy + FFT': 'probeChart',
+  'Siatka i rozdzielczość': 'cpl',
+};
+const ACT_HELP = { runMetrics: 'runMetrics', runAB: 'runAB', applyMat: 'applyMat', applyNum: 'applyNum', refreshProbes: 'probeChart' };
+
+function helpDotHTML(key) {
+  return `<button class="helpDot" data-help="${key}" tabindex="-1" aria-label="Pomoc">?</button>`;
+}
+
+function injectHelpDots() {
+  const tab = (document.querySelector('#tabs button.active') || {}).dataset?.tab || 'scene';
+  const rowMap = ROW_HELP[tab] || {};
+  for (const row of $$('#tabBody .row')) {
+    const lab = row.querySelector('label');
+    if (!lab || lab.querySelector('.helpDot')) continue;
+    const k = rowMap[lab.textContent.trim()];
+    if (k) lab.insertAdjacentHTML('beforeend', helpDotHTML(k));
+  }
+  for (const gt of $$('#tabBody .groupTitle')) {
+    if (gt.querySelector('.helpDot')) continue;
+    const k = TITLE_HELP[gt.textContent.trim()];
+    if (k) gt.insertAdjacentHTML('beforeend', helpDotHTML(k));
+  }
+  for (const b of $$('#tabBody [data-act]')) {
+    const k = ACT_HELP[b.dataset.act];
+    if (k) b.setAttribute('data-help', k);
+  }
+}
+
+// ---------------------------------------------------------------- panele
+function selectTab(name) { for (const b of $$('#tabs button')) b.classList.toggle('active', b.dataset.tab === name); }
+function renderPanel() {
+  try { renderPanelInner(); } catch (err) { console.error('Panel UI:', err); }
+}
+function renderPanelInner() {
+  const tab = ($('#tabs button.active') || {}).dataset?.tab || 'scene';
+  const body = $('#tabBody');
+  body.innerHTML = '';
+  if (tab === 'scene') body.innerHTML = scenePanelHTML();
+  else if (tab === 'source') body.innerHTML = sourcePanelHTML();
+  else if (tab === 'mat') body.innerHTML = matPanelHTML();
+  else if (tab === 'metrics') body.innerHTML = metricsPanelHTML();
+  else if (tab === 'num') body.innerHTML = numPanelHTML();
+  else body.innerHTML = helpHTML();
+  bindPanel();
+}
+
+const rowHTML = (label, inner) => `<div class="row"><label>${label}</label>${inner}</div>`;
+
+function scenePanelHTML() {
+  const s = state.scene;
+  const items = s.objects.map((o, i) => {
+    const mat = o.__tensor ? 'metamateriał' : (MAT_BY_ID[o.material?.id]?.name || o.material?.id || '—');
+    const col = o.__tensor ? '#7cf' : (MAT_BY_ID[o.material?.id]?.color || '#667');
+    return `<div class="sceneItem ${state.selection === o.id ? 'sel' : ''}" data-id="${o.id}">
+      <span class="dot" style="background:${col}"></span>
+      <span class="nm" title="${o.name}">${o.name}</span>
+      <span class="tag">${mat}</span>
+      <button class="mini" data-act="vis" data-id="${o.id}" title="ukryj">${o.hidden ? '◌' : '●'}</button>
+      <button class="mini" data-act="del" data-id="${o.id}" title="usuń">✕</button>
+    </div>`;
+  }).join('');
+  const g = state.grid;
+  return `
+  <div class="group"><div class="groupTitle">Scena</div>
+    ${rowHTML('Domena', `<input id="domW" type="number" value="${(s.domain.W * 1e6).toFixed(3)}"><span class="val">µm</span>`)}
+    ${rowHTML('wysokość', `<input id="domH" type="number" value="${(s.domain.H * 1e6).toFixed(3)}"><span class="val">µm</span>`)}
+    ${rowHTML('polaryzacja', `<select id="pol"><option value="TMz" ${s.pol === 'TMz' ? 'selected' : ''}>TMz (E ∥ z)</option><option value="TEz" ${s.pol === 'TEz' ? 'selected' : ''}>TEz (E w płaszczyźnie)</option></select>`)}
+  </div>
+  <div class="group"><div class="groupTitle">Obiekty (${s.objects.length})</div>
+    <div class="sceneList">${items || '<div class="hint">Brak obiektów.</div>'}</div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" data-act="addrect">+ Prostokąt</button><button class="btn" data-act="addcirc">+ Koło</button>
+    </div>
+    <div class="row" style="margin-top:6px"><button class="btn warn" data-act="newSim">Nowa symulacja (czyści wszystko)</button></div>
+  </div>
+  <div class="group"><div class="groupTitle">Gotowe sceny</div>
+    <select id="presetSel" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:5px">
+      ${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('')}
+    </select>
+    <div class="row" style="margin-top:6px"><button class="btn" data-act="loadPreset">Wczytaj scenę</button></div>
+  </div>
+  <div class="group"><div class="groupTitle">Siatka</div>
+    <div class="kv"><span>komórki</span><span>${g ? `${g.nx}×${g.ny}` : '—'}</span></div>
+    <div class="kv"><span>dx</span><span>${g ? (g.dx * 1e9).toFixed(2) + ' nm' : '—'}</span></div>
+    <div class="kv"><span>komórek/λ (próżnia)</span><span>${g ? g.lambdaCells.toFixed(1) : '—'}</span></div>
+    <div class="kv"><span>komórek/λ (materiał)</span><span>${g ? (g.lambdaCells / g.nMax).toFixed(1) : '—'}</span></div>
+  </div>`;
+}
+
+function sourcePanelHTML() {
+  const s = state.scene;
+  const src = s.sources[0] || {};
+  const preset = Object.entries(SOURCE_PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
+  return `
+  <div class="group"><div class="groupTitle">Źródło (pierwsze)</div>
+    ${rowHTML('typ', `<select id="srcType"><option value="tfsf" ${src.type === 'tfsf' ? 'selected' : ''}>fala płaska (TF/SF)</option><option value="beam" ${src.type === 'beam' ? 'selected' : ''}>wiązka gaussowska</option></select>`)}
+    ${rowHTML('kąt [°]', `<input id="srcAngle" type="number" value="${src.angle ?? 0}" step="1">`)}
+    ${rowHTML('amplituda', `<input id="srcAmp" type="number" value="${src.wave?.amp ?? 1}" step="0.1">`)}
+    ${rowHTML('przebieg', `<select id="srcWave"><option value="cw" ${src.wave?.type === 'cw' ? 'selected' : ''}>CW (ciągły)</option><option value="pulse" ${(src.wave?.type || 'cw') === 'pulse' ? 'selected' : ''}>impuls szerokopasmowy</option><option value="ricker" ${src.wave?.type === 'ricker' ? 'selected' : ''}>Ricker</option></select>`)}
+    ${rowHTML('szerokość', `<input id="srcBw" type="number" value="${src.wave?.bw ?? 0.5}" step="0.1" min="0.1" max="2">`)}
+  </div>
+  <div class="group"><div class="groupTitle">Preset widmowy (informacyjnie)</div>
+    <select id="specPreset" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:5px">${preset}</select>
+    <canvas id="specCanvas" width="300" height="54" style="width:100%;height:54px;margin-top:8px;border:1px solid var(--border);border-radius:6px;background:#080d15"></canvas>
+    <div id="specInfo" class="hint"></div>
+  </div>
+  <div class="group"><div class="groupTitle">Polaryzacja (analitycznie)</div>
+    <div class="polbox">
+      <canvas id="poincare" width="150" height="150" style="width:150px;height:150px"></canvas>
+      <div style="flex:1">
+        ${rowHTML('kąt pol. [°]', `<input id="polAngle" type="range" min="0" max="180" value="0"><span class="val" id="polAngleV">0</span>`)}
+        ${rowHTML('eliptyczność', `<input id="polChi" type="range" min="-45" max="45" value="0"><span class="val" id="polChiV">0</span>`)}
+        <select id="polPreset" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:4px">
+          ${Object.entries(POL_PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div id="polInfo" class="hint mono"></div>
+    <div class="hint">W 2D solver liczy jedną polaryzację (TMz lub TEz). Pełna polaryzacja kołowa wymaga 3D — tutaj pokazujemy stan analitycznie (Jones/Stokes/Poincaré).</div>
+  </div>`;
+}
+
+function matPanelHTML() {
+  const o = state.scene.byId(state.selection);
+  if (!o) return `<div class="hint">Zaznacz obiekt na scenie (V → klik).</div>`;
+  const m = o.material || {};
+  const optMat = MATERIALS.map((x) => `<option value="${x.id}" ${m.id === x.id ? 'selected' : ''}>${x.name}</option>`).join('');
+  const mat = MAT_BY_ID[m.id];
+  const { n, k } = m.id ? nk(m.id, state.scene.lambda) : { n: 1, k: 0 };
+  const ex = m.exprs || {};
+  const field = (key, label, ph) => `
+    <div class="group" style="margin-bottom:8px">
+      <div class="groupTitle">${label}</div>
+      <textarea class="expr" id="expr_${key}" placeholder="${ph}">${ex[key] || ''}</textarea>
+      <div class="hint" id="vexpr_${key}"></div>
+    </div>`;
+  return `
+  <div class="group"><div class="groupTitle">Obiekt</div>
+    ${rowHTML('nazwa', `<input id="objName" type="text" value="${o.name}">`)}
+    ${rowHTML('szer. [nm]', `<input id="objW" type="number" value="${(o.w * 1e9).toFixed(1)}">`)}
+    ${rowHTML('wys. [nm]', `<input id="objH" type="number" value="${(o.h * 1e9).toFixed(1)}">`)}
+    ${rowHTML('obrót [°]', `<input id="objRot" type="number" value="${((o.rot || 0) * 180 / Math.PI).toFixed(1)}">`)}
+  </div>
+  <div class="group"><div class="groupTitle">Materiał</div>
+    ${rowHTML('z biblioteki', `<select id="matSel">${optMat}<option value="custom" ${m.id === 'custom' ? 'selected' : ''}>własny (wyrażenia)</option></select>`)}
+    <div class="kv"><span>n(λ)</span><span>${n.toFixed(3)}</span></div>
+    <div class="kv"><span>k(λ)</span><span>${k.toFixed(4)}</span></div>
+    <div class="kv"><span>ε_r(λ)</span><span>${(n * n - k * k).toFixed(3)}</span></div>
+    <div class="hint">${mat?.notes || ''}</div>
+    ${rowHTML('ADE', `<input id="useDisp" type="checkbox" ${m.dispersion ? 'checked' : ''} style="flex:0">`)}
+    <div class="hint">Dyspersja (Drude/Lorentz/Debye przez ADE): dokładna w czasie, ale wymaga dt < 2/ω₀ i zwiększa koszt.</div>
+  </div>
+  <div class="group"><div class="groupTitle">Funkcje materiałowe (ε, μ, n)</div>
+    <div class="hint">Zmienne: x, y (wewnątrz obiektu), w, h, lambda, f, t. Funkcje: sin, cos, exp, sqrt, pow, abs, min, max, clamp, step, gauss…</div>
+    ${field('eps', 'ε (skalar, izotropowo)', 'np. 1 + 0.5*sin(2*pi*x/w)')}
+    ${field('mu', 'μ (skalar)', '')}
+    ${field('epsXX', 'ε_xx (tensor)', '')}
+    ${field('epsYY', 'ε_yy', '')}
+    ${field('epsXY', 'ε_xy (anizotropia)', '')}
+    ${field('muXX', 'μ_xx', '')}
+    ${field('muYY', 'μ_yy', '')}
+    <div class="row"><button class="btn" data-act="applyMat">Zastosuj i przelicz</button></div>
+    <div class="row"><button class="btn" data-act="examples">Przykłady…</button></div>
+  </div>
+  ${o.cloak ? `<div class="group"><div class="groupTitle">Płaszcz</div>
+    <div class="hint">${o.cloak.kind === 'pendry' ? `R1=${(o.cloak.R1 * 1e9).toFixed(0)} nm, R2=${(o.cloak.R2 * 1e9).toFixed(0)} nm` : ''}</div>
+    <div class="row"><button class="btn warn" data-act="cloakWarn">Sprawdź ograniczenia fizyczne</button></div>
+  </div>` : ''}`;
+}
+
+function metricsPanelHTML() {
+  const m = state.metrics;
+  const sel = state.scene.byId(state.selection);
+  const scr = sel && sel.isScreen ? sel : null;
+  const pr = scr && scr._profile;
+  return `
+  ${scr ? `<div class="group"><div class="groupTitle">Ekran obserwacyjny</div>
+    <div class="chartWrap"><canvas id="screenChart" class="chart" width="300" height="150"></canvas></div>
+    ${pr ? `<div class="kv"><span>maks. |E|²</span><span>${pr.max.toFixed(3)}</span></div>
+      <div class="kv"><span>widoczność prążków</span><span>${(pr.vis * 100).toFixed(0)}%</span></div>
+      <div class="kv"><span>źródło</span><span>${pr.useDFT ? 'DFT (stan ustalony)' : 'chwilowe |E|²'}</span></div>` : '<div class="hint">Uruchom symulację (albo kliknij „Odśwież”), aby zobaczyć prążki.</div>'}
+    <div class="row"><button class="btn" data-act="sampleScreen">Odśwież profil</button></div>
+  </div>` : ''}
+  <div class="group"><div class="groupTitle">Metryki rozproszenia</div>
+    <div class="row"><button class="btn" data-act="runMetrics">Zmierz SCS (stan ustalony)</button></div>
+    <div class="row"><button class="btn warn" data-act="runAB">Porównanie A/B (płaszcz vs bez)</button></div>
+    ${m ? `<div class="kv"><span>σ obiekt</span><span>${m.sigma.toFixed(2)} λ</span></div>
+      <div class="kv"><span>σ (dalekie pole)</span><span>${isFinite(m.sigmaFar) ? m.sigmaFar.toFixed(2) + ' λ' : '—'}</span></div>
+      <div class="kv"><span>spójność NTFF</span><span>${isFinite(m.consistency) ? m.consistency.toFixed(2) : '—'}</span></div>` : '<div class="hint">Brak pomiaru. Ustaw scenę i kliknij.</div>'}
+    ${state.abResult ? `
+      <div class="kv"><span>σ bez płaszcza</span><span>${state.abResult.bare.toFixed(2)} λ</span></div>
+      <div class="kv"><span>σ z płaszczem</span><span>${state.abResult.cloak.toFixed(2)} λ</span></div>
+      <div class="kv"><span>redukcja</span><span style="color:${state.abResult.db < -6 ? 'var(--ok)' : 'var(--accent2)'}">${state.abResult.db.toFixed(1)} dB</span></div>
+      <div class="kv"><span>niewidzialność</span><span>${(state.abResult.invis * 100).toFixed(0)}%</span></div>
+      <div class="chartWrap"><canvas id="patChart" class="chart" width="300" height="150"></canvas></div>
+    ` : ''}
+  </div>
+  <div class="group"><div class="groupTitle">Sygnał sondy + FFT</div>
+    <div class="chartWrap"><canvas id="probeChart" class="chart" width="300" height="150"></canvas></div>
+    <div class="chartWrap"><canvas id="fftChart" class="chart" width="300" height="150"></canvas></div>
+    <div class="row"><button class="btn" data-act="refreshProbes">Odśwież wykresy</button></div>
+  </div>
+  <div class="group"><div class="groupTitle">Uczciwie o granicach</div>
+    <div class="hint">Pasywny płaszcz nie może działać szerokopasmowo (przyczynowość, Kramers–Kronig, granice Chu/Monticone–Alù). Wynik „−20 dB” w wąskim paśmie jest realny; „−60 dB w całym widzialnym” — nie.</div>
+  </div>`;
+}
+
+function numPanelHTML() {
+  const g = state.grid;
+  const mem = g ? memory2D(g.nx, g.ny, { precision: state.settings.precision, dfts: 1 }) : { total: 0 };
+  const dtPhys = g && g.dt ? (g.dt * g.dx) / 299792458 : null;
+  const pf = g ? preflight({ nx: g.nx, ny: g.ny, lambdaCells: g.lambdaCells, dt: 0.99 / Math.SQRT2, steps: 1500 }) : null;
+  return `
+  <div class="group"><div class="groupTitle">Siatka i rozdzielczość</div>
+    ${rowHTML('komórek/λ', `<input id="cpl" type="number" value="${state.settings.cellsPerLambda}" step="1" min="6" max="60">`)}
+    ${rowHTML('PML', `<input id="npml" type="number" value="${state.settings.pml}" step="2" min="4" max="30">`)}
+    ${rowHTML('precyzja', `<select id="prec"><option value="f32" ${state.settings.precision === 'f32' ? 'selected' : ''}>float32 (szybko)</option><option value="f64" ${state.settings.precision === 'f64' ? 'selected' : ''}>float64 (referencja)</option></select>`)}
+    ${rowHTML('ADE', `<input id="dispAll" type="checkbox" ${state.settings.useDispersion ? 'checked' : ''} style="flex:0">`)}
+    <div class="row"><button class="btn" data-act="applyNum">Przebuduj siatkę</button></div>
+  </div>
+  <div class="group"><div class="groupTitle">Zasoby</div>
+    <div class="kv"><span>komórki</span><span>${g ? `${(g.nx * g.ny / 1000).toFixed(0)} k` : '—'}</span></div>
+    <div class="kv"><span>pamięć</span><span>${(mem.total / 1e6).toFixed(1)} MB</span></div>
+    <div class="kv"><span>Δt</span><span>${dtPhys ? (dtPhys * 1e15).toFixed(3) + ' as' : '—'}</span></div>
+    <div class="kv"><span>CFL</span><span>dt = 0.99/√2 · dx/c</span></div>
+    <div class="kv"><span>kroków/okres</span><span>${g && g.dt ? (g.lambdaCells / g.dt).toFixed(0) : '—'}</span></div>
+  </div>
+  <div class="group"><div class="groupTitle">Ostrzeżenia</div>
+    ${pf?.warnings?.length ? pf.warnings.map((w) => `<div class="hint" style="color:${w.level === 'error' ? 'var(--danger)' : w.level === 'warn' ? 'var(--accent2)' : 'var(--dim)'}">• ${w.msg}</div>`).join('') : '<div class="hint">Brak ostrzeżeń.</div>'}
+  </div>
+  <div class="group"><div class="groupTitle">Silnik</div>
+    <div class="hint">Obliczenia: Web Worker (CPU), Float32Array fast path. WebGPU (compute shaders) jest w planie etapu 3 — wymaga osobnej ścieżki i autoweryfikacji względem CPU:</div>
+    <div class="hint mono" style="padding:6px;background:#0a1018;border:1px solid var(--border);border-radius:6px">cpu: ${(21e6 / 1e6).toFixed(0)} M komórek·krok/s (zmierzone)<br>gpu (szac.): ${(1.1e9 / 1e6).toFixed(0)} M komórek·krok/s</div>
+  </div>`;
+}
+
+function bindPanel() {
+  const s = state.scene;
+  // UWAGA: nazwa zdarzenia musi być zamieniona na właściwość DOM ('change' -> 'onchange')
+  const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el[ev.startsWith('on') ? ev : 'on' + ev] = fn; };
+
+  on('domW', 'change', (e) => { s.domain.W = parseFloat(e.target.value) * 1e-6; rebuild(); });
+  on('domH', 'change', (e) => { s.domain.H = parseFloat(e.target.value) * 1e-6; rebuild(); });
+  on('pol', 'change', (e) => { s.pol = e.target.value; rebuild(); });
+  on('presetSel', 'change', () => {});
+  on('cpl', 'change', (e) => { state.settings.cellsPerLambda = Math.max(6, +e.target.value); rebuild(); });
+  on('npml', 'change', (e) => { state.settings.pml = +e.target.value; rebuild(); });
+  on('prec', 'change', (e) => { state.settings.precision = e.target.value; rebuild(); });
+  on('dispAll', 'change', (e) => { state.settings.useDispersion = e.target.checked; rebuild(); });
+  on('srcType', 'change', rebuild);
+  on('srcAngle', 'change', (e) => { if (s.sources[0]) s.sources[0].angle = +e.target.value; rebuild(); });
+  on('srcAmp', 'change', (e) => { if (s.sources[0]) s.sources[0].wave.amp = +e.target.value; rebuild(); });
+  on('srcWave', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.type = e.target.value; rebuild(); } });
+  on('srcBw', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.bw = +e.target.value; rebuild(); } });
+  on('specPreset', 'change', (e) => drawSpectrum(e.target.value));
+  on('polAngle', 'input', (e) => { const v = document.getElementById('polAngleV'); if (v) v.textContent = e.target.value; drawPoincare(); });
+  on('polChi', 'input', (e) => { const v = document.getElementById('polChiV'); if (v) v.textContent = e.target.value; drawPoincare(); });
+  on('polPreset', 'change', (e) => {
+    const pr = POL_PRESETS[e.target.value];
+    if (!pr) return;
+    const a = document.getElementById('polAngle'), c = document.getElementById('polChi');
+    if (a) { a.value = pr.alpha; document.getElementById('polAngleV').textContent = pr.alpha; }
+    if (c) { c.value = pr.chi; document.getElementById('polChiV').textContent = pr.chi; }
+    drawPoincare();
+  });
+
+  on('objName', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.name = e.target.value; drawOverlay(); renderPanel(); } });
+  on('objW', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.w = +e.target.value * 1e-9; rebuild(); drawOverlay(); } });
+  on('objH', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.h = +e.target.value * 1e-9; rebuild(); drawOverlay(); } });
+  on('objRot', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.rot = (+e.target.value * Math.PI) / 180; rebuild(); drawOverlay(); } });
+  on('matSel', 'change', (e) => {
+    const o = s.byId(state.selection);
+    if (!o) return;
+    o.material.id = e.target.value;
+    const mat = MAT_BY_ID[e.target.value];
+    const t = mat?.model?.type;
+    // absorbery, metale, woda (Debye) wymagają ADE; Sellmeier zostaje statyczny (inaczej dt runie)
+    if (t === 'drude' || t === 'drudeLorentz' || t === 'lossyDielectric' || t === 'debye') o.material.dispersion = true;
+    rebuild(); renderPanel();
+  });
+  on('useDisp', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.material.dispersion = e.target.checked; rebuild(); } });
+
+  for (const key of ['eps', 'mu', 'epsXX', 'epsYY', 'epsXY', 'muXX', 'muYY']) {
+    const el = document.getElementById('expr_' + key);
+    if (!el) continue;
+    el.oninput = () => {
+      const v = validateExpr(el.value);
+      const msg = document.getElementById('vexpr_' + key);
+      msg.textContent = v.ok ? (el.value.trim() ? v.message : '') : v.message;
+      msg.style.color = v.ok ? 'var(--dim)' : 'var(--danger)';
+      const o = s.byId(state.selection);
+      if (o) { o.material.exprs = o.material.exprs || {}; o.material.exprs[key] = el.value; if (o.material.id !== 'custom') o.material.id = o.material.id || 'custom'; }
+    };
+  }
+
+  for (const el of $$('[data-act]')) {
+    el.onclick = () => {
+      const a = el.dataset.act;
+      if (a === 'addrect') addByKind('rect');
+      else if (a === 'addcirc') addByKind('circle');
+      else if (a === 'loadPreset') { const k = $('#presetSel').value; state.scene = buildPreset(k, state.scene.lambda); state.selection = null; fitView(); rebuild(); drawOverlay(); renderPanel(); }
+      else if (a === 'applyMat') { rebuild(); }
+      else if (a === 'examples') { showModal(EXPR_EXAMPLES.map((e) => `<div class="hint mono">${e.label}<br><code>${e.src}</code></div>`).join('')); }
+      else if (a === 'cloakWarn') { const o = state.scene.byId(state.selection); if (o?.cloak) showModal(cloakWarnings(o.cloak, state.scene.lambda).map((w) => `<div class="hint">• ${w}</div>`).join('')); }
+      else if (a === 'runMetrics') runMetrics();
+      else if (a === 'runAB') runAB();
+      else if (a === 'refreshProbes') refreshProbes();
+      else if (a === 'sampleScreen') { const o = state.scene.byId(state.selection); if (o) requestScreenProfile(o); }
+      else if (a === 'vis') { const o = s.byId(el.dataset.id); if (o) { o.hidden = !o.hidden; rebuild(); drawOverlay(); renderPanel(); } }
+      else if (a === 'del') { s.remove(el.dataset.id); state.selection = null; rebuild(); drawOverlay(); renderPanel(); }
+    };
+  }
+  for (const it of $$('.sceneItem')) {
+    it.onclick = (e) => { if (e.target.dataset.act) return; state.selection = it.dataset.id; drawOverlay(); renderPanel(); };
+  }
+
+  drawSpectrum($('#specPreset')?.value);
+  drawPoincare();
+  if (state.abResult) drawPatternChart();
+  if (state.metrics) drawPatternChart();
+  const tabNow = (document.querySelector('#tabs button.active') || {}).dataset?.tab;
+  if (tabNow === 'metrics') {
+    if (state.probeData) paintProbeChart(state.probeData);
+    else if (state.scene.probes.length && state.grid && !state.busy) refreshProbes();
+  }
+  const scrSel = state.scene.byId(state.selection);
+  if (scrSel && scrSel.isScreen) {
+    drawScreenChart(scrSel);
+    if (!scrSel._profile && state.grid && !state.busy) requestScreenProfile(scrSel);
+  }
+  injectHelpDots();
+}
+
+// ---------------------------------------------------------------- polaryzacja UI
+function drawPoincare() {
+  const c = document.getElementById('poincare');
+  if (!c) return;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 150, 150);
+  g.strokeStyle = '#1e2a3d'; g.lineWidth = 1;
+  g.beginPath(); g.arc(75, 75, 58, 0, 7); g.stroke();
+  g.beginPath(); g.ellipse(75, 75, 58, 20, 0, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(17, 75); g.lineTo(133, 75); g.moveTo(75, 17); g.lineTo(75, 133); g.stroke();
+  const aEl = document.getElementById('polAngle'), cEl = document.getElementById('polChi');
+  const a = aEl ? +aEl.value : 0, chi = cEl ? +cEl.value : 0;
+  const j = jonesFrom(a, chi);
+  const st = stokes(j);
+  const p = poincarePoint(st);
+  const x = 75 + 58 * p.x, y = 75 - 58 * p.z;
+  g.fillStyle = '#4cc9f0'; g.beginPath(); g.arc(Math.max(18, Math.min(132, x)), Math.max(18, Math.min(132, y)), 5, 0, 7); g.fill();
+  g.fillStyle = '#8296b0'; g.font = '9px ui-monospace';
+  g.fillText('S1', 120, 84); g.fillText('S3', 78, 22);
+  const info = document.getElementById('polInfo');
+  const e = ellipseFromStokes(st);
+  if (info) info.innerHTML = `Jones: Ex=${j.ex.re.toFixed(2)}, Ey=${j.ey.re.toFixed(2)}${j.ey.im >= 0 ? '+' : ''}${j.ey.im.toFixed(2)}i<br>Stokes: S1=${st.Q.toFixed(2)} S2=${st.U.toFixed(2)} S3=${st.V.toFixed(2)}<br>ψ=${e.psi.toFixed(1)}° χ=${e.chi.toFixed(1)}° (${e.handed})`;
+}
+
+function drawSpectrum(key) {
+  const c = document.getElementById('specCanvas');
+  if (!c) return;
+  const g = c.getContext('2d');
+  const W = c.width, H = c.height;
+  g.fillStyle = '#080d15'; g.fillRect(0, 0, W, H);
+  const spec = presetSpectrum(key || 'sun');
+  if (!spec) return;
+  const samp = spec.samples(160);
+  const lams = samp.map((x) => x.lam);
+  let lo = Math.min(...lams), hi = Math.max(...lams);
+  if (spec.kind === 'mono') { lo = spec.lambda * 0.95; hi = spec.lambda * 1.05; }
+  const wmax = Math.max(...samp.map((x) => x.w));
+  for (let x = 0; x < W; x++) {
+    const lam = lo + (hi - lo) * (x / W);
+    const [r, gg, b] = wavelengthToRGB(lam);
+    g.fillStyle = `rgba(${r * 255 | 0},${gg * 255 | 0},${b * 255 | 0},0.18)`;
+    g.fillRect(x, 0, 1, H);
+  }
+  g.strokeStyle = '#4cc9f0'; g.beginPath();
+  for (let x = 0; x < W; x++) {
+    const lam = lo + (hi - lo) * (x / W);
+    let w = 0;
+    for (const sp of samp) if (Math.abs(sp.lam - lam) < (hi - lo) / 40) w = Math.max(w, sp.w);
+    const y = H - 4 - (w / wmax) * (H - 10);
+    if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.stroke();
+  const info = document.getElementById('specInfo');
+  if (info) {
+    const pk = spec.peakLambda;
+    const [r, gg, b] = spec.color();
+    info.innerHTML = `${spec.name}<br>λ_pik=${(pk * 1e9).toFixed(0)} nm · szerokość=${(spec.bandwidth * 1e9).toFixed(1)} nm · L_spójności=${(spec.coherenceLength * 1e9 / 1e3).toFixed(1)} µm<br><span class="swatch" style="background:rgb(${r * 255 | 0},${gg * 255 | 0},${b * 255 | 0})"></span>kolor postrzegany`;
+  }
+}
+
+// ---------------------------------------------------------------- metryki
+async function runMetrics() {
+  if (state.busy) return;
+  state.playing = false; $('#btnPlay').textContent = '▶';
+  await (state.busy ? Promise.resolve() : Promise.resolve());
+  hud('Pomiar: stabilizacja pola i DFT…', 'info');
+  await runSteady();
+  const g = state.grid;
+  const src = state.scene.sources.find((s) => s.type === 'tfsf' || s.boxWorld);
+  if (!src) { hud('Brak źródła TF/SF — pomiar SCS wymaga fali płaskiej.', 'err'); return; }
+  const angle = (src.angle || 0) * Math.PI / 180;
+  const inc = {
+    k: 2 * Math.PI / g.lambdaCells, amp: src.wave?.amp ?? 1,
+    kx: Math.cos(angle), ky: Math.sin(angle),
+    HxS: Math.sin(angle), HyS: -Math.cos(angle),
+    ExS: -Math.sin(angle), EyS: Math.cos(angle),
+  };
+  // kontur wokół wszystkich obiektów
+  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+  for (const o of state.scene.objects) { if (o.hidden || o.isScreen) continue; const b = bounds(o); minx = Math.min(minx, b.minx); miny = Math.min(miny, b.miny); maxx = Math.max(maxx, b.maxx); maxy = Math.max(maxy, b.maxy); }
+  if (!isFinite(minx)) { hud('Brak obiektów do pomiaru.', 'err'); return; }
+  const cx = (minx + maxx) / 2 / g.dx, cy = (miny + maxy) / 2 / g.dx;
+  const R = sqrt2((maxx - minx) / 2 / g.dx, (maxy - miny) / 2 / g.dx) + 6;
+  const msg = await new Promise((res, rej) => {
+    waiters.push({ type: 'metrics', res });
+    waiters.push({ type: 'error', res: (m) => rej(new Error(m.message)) });
+    worker.postMessage({ type: 'metrics', contour: { cx, cy, R: Math.min(R, Math.min(g.nx, g.ny) / 2 - 3), M: 240 }, inc });
+  }).catch((e) => { hud('Pomiar nieudany: ' + e.message, 'err'); return null; });
+  if (!msg) return;
+  state.metrics = { ...msg.res, sigmaCells: msg.res.sigma, sigma: msg.res.sigma / g.lambdaCells, sigmaFar: msg.res.sigmaFar / g.lambdaCells };
+  hud(`σ = ${msg.res.sigma.toFixed(2)} λ (spójność NTFF: ${msg.res.consistency.toFixed(2)})`, 'info');
+  renderPanel();
+}
+const sqrt2 = (a, b) => Math.hypot(a, b);
+
+async function runAB() {
+  if (state.busy) return;
+  const cloak = state.scene.objects.find((o) => o.cloak);
+  if (!cloak) { hud('Brak płaszcza na scenie — dodaj z menu „+” → płaszcz.', 'err'); return; }
+  hud('A/B: pomiar z płaszczem…', 'info');
+  await runMetrics();
+  const withCloak = state.metrics?.sigma;
+  cloak.hidden = true;
+  await rebuild();
+  hud('A/B: pomiar bez płaszcza…', 'info');
+  await runMetrics();
+  const bare = state.metrics?.sigma;
+  cloak.hidden = false;
+  await rebuild();
+  if (!(withCloak > 0) || !(bare > 0)) return;
+  const db = 10 * Math.log10(withCloak / bare);
+  state.abResult = { cloaked: withCloak, bare, db, invis: Math.max(0, 1 - withCloak / bare), pattern: state.metrics?.pattern };
+  hud(`A/B: σ ${bare.toFixed(1)}λ → ${withCloak.toFixed(1)}λ = ${db.toFixed(1)} dB`, db < -3 ? 'info' : 'err');
+  renderPanel();
+}
+
+async function runSteady() {
+  // jeśli właśnie trwa przebudowa siatki (edycja sceny), poczekaj — inaczej pomiar startuje w połowie
+  for (let i = 0; i < 60 && state.busy; i++) await new Promise((r) => setTimeout(r, 50));
+  const g = state.grid;
+  const periods = 18;
+  const stepsPerPeriod = Math.round(g.lambdaCells / g.dt);
+  // musimy najpierw NApełnić domenę (przejście fali), potem uśrednić w stanie ustalonym
+  const cross = Math.round(1.9 * Math.max(g.nx, g.ny) / g.dt);
+  const total = Math.max(periods * stepsPerPeriod, cross);
+  const chunk = Math.max(1, Math.min(total, Math.round(stepsPerPeriod / 2)));
+  state.busy = true;
+  worker.postMessage({ type: 'reset' });
+  const t0 = performance.now();
+  let prog = null;
+  for (let done = 0; done < total; done += chunk) {
+    const wait = waitFor('frame');
+    worker.postMessage({ type: 'run', steps: chunk, display: { kind: 'absE2', comp: 'Ez' } });
+    await wait;
+    const frac = Math.min(1, done / total);
+    if (!prog) { prog = document.createElement('div'); prog.className = 'hudItem info'; $('#hud').appendChild(prog); }
+    prog.textContent = `Stabilizacja: ${(frac * 100).toFixed(0)}% (${done}/${total} kroków, ${((performance.now() - t0) / 1000).toFixed(1)} s)`;
+  }
+  if (prog) prog.remove();
+  state.busy = false;
+  refreshScreens();
+  await refreshProbes();
+}
+
+async function refreshProbes() {
+  if (state.busy) return;
+  const msg = await new Promise((res) => { waiters.push({ type: 'probes', res }); worker.postMessage({ type: 'probes' }); });
+  paintProbeChart(msg);
+}
+
+function paintProbeChart(msg) {
+  const c = document.getElementById('probeChart');
+  if (!c) return;
+  const list = (msg.probes || []).filter((p) => p.history && p.history.length > 4);
+  if (!list.length) {
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = '#6f8aa6'; g.font = '11px ui-monospace';
+    g.fillText('Brak danych — uruchom symulację z sondą', 12, 22);
+    return;
+  }
+  // pokaż ostatnie ~8 okresów, żeby sinus był czytelny (1500 punktów to czarny blok)
+  const h = list[0].history.slice(-560);
+  const h1 = list[1] ? list[1].history.slice(-560) : null;
+  const n = h.length;
+  const chart = new Chart(c, { padding: 40 });
+  const series = [{ x: Array.from(h, (_, i) => i * (msg.dt || 1)), y: Array.from(h), color: '#4cc9f0', label: list[0].name || 'sonda 1' }];
+  if (h1) series.push({ x: Array.from(h1, (_, i) => i * (msg.dt || 1)), y: Array.from(h1), color: '#f7b32b', label: list[1].name || 'sonda 2' });
+  chart.plot(series, { xLabel: 't (jedn. siatki)', yLabel: 'pole' });
+  const fc = document.getElementById('fftChart');
+  if (fc && n > 64) {
+    const full = list[0].history;
+    let N = 1; while (N * 2 <= full.length && N < 4096) N *= 2;
+    const re = new Float64Array(N), im = new Float64Array(N);
+    let mean = 0; for (let i = 0; i < N; i++) mean += full[full.length - N + i]; mean /= N;
+    for (let i = 0; i < N; i++) {
+      const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));   // okno Hanna: mniej przecieku
+      re[i] = (full[full.length - N + i] - mean) * w;
+    }
+    fft(re, im);
+    const xs = [], ys = [];
+    for (let i = 1; i < N / 2; i++) { xs.push(i / (N * (msg.dt || 1))); ys.push(Math.hypot(re[i], im[i])); }
+    new Chart(fc, { padding: 40 }).plot([{ x: xs, y: ys, color: '#f7b32b', label: '|FFT|' }], { xLabel: 'f (1/komórkę)', yLabel: 'amplituda' });
+  }
+}
+
+/** Wykres profilu na ekranie obserwacyjnym (panel po prawej). */
+function drawScreenChart(o) {
+  const c = document.getElementById('screenChart');
+  const pr = o && o._profile;
+  if (!c || !pr) return;
+  const mx = pr.max || 1;
+  const xs = Array.from({ length: pr.n }, (_, k) => k / (pr.n - 1));
+  const ys = Array.from(pr.I, (v) => v / mx);
+  new Chart(c, { padding: 40 }).plot([{ x: xs, y: ys, color: '#3ddc97', label: '|E|²' }],
+    { xLabel: 'pozycja na ekranie →', yLabel: 'I / I_max' });
+}
+
+function drawPatternChart() {
+  const c = document.getElementById('patChart');
+  if (!c) return;
+  const pat = state.abResult?.pattern || state.metrics?.pattern;
+  const phi = state.metrics?.phi;
+  if (!pat || !phi) return;
+  const ys = pat.map((v) => 10 * Math.log10(Math.max(v, 1e-20)));
+  new Chart(c, { padding: 32 }).plot([{ x: phi, y: ys, color: '#4cc9f0', label: 'dσ/dφ' }], { xLabel: 'φ [°]', yLabel: 'dB' });
+}
+
+// ---------------------------------------------------------------- HUD / modal
+function hud(text, cls = 'info') {
+  const el = document.createElement('div');
+  el.className = `hudItem ${cls}`; el.textContent = text;
+  $('#hud').appendChild(el);
+  setTimeout(() => el.remove(), 6000);
+}
+function drawHud(warnings) {
+  $('#hud').innerHTML = '';
+  for (const w of warnings || []) {
+    const el = document.createElement('div');
+    el.className = `hudItem ${w.level === 'error' ? 'err' : w.level === 'info' ? 'info' : ''}`;
+    el.textContent = w.msg;
+    $('#hud').appendChild(el);
+  }
+}
+function showModal(html) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); }
+$('#modalClose') && ($('#modalClose').onclick = () => $('#modal').classList.add('hidden'));
+$('#modal') && ($('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.add('hidden'); });
+
+function helpHTML() {
+  return `
+  <h3 style="margin:0 0 8px">LightSimulator — pomoc</h3>
+  <p class="hint">Solver FDTD (siatka Yee, CPML, ADE dla dyspersji, TF/SF dla fali płaskiej) liczy pełne równania Maxwella w 2D. Kolor na ekranie to prawdziwe pole E/M, nie efekt graficzny.</p>
+  <div class="groupTitle">Skróty</div>
+  <table class="tests">
+    <tr><td>V</td><td>zaznaczanie / przesuwanie</td></tr>
+  <tr><td>H</td><td>przesuwanie widoku (albo środkowy przycisk)</td></tr>
+  <tr><td>X / Y</td><td>przy przeciąganiu: blokada osi</td></tr>
+  <tr><td>spacja</td><td>start/pauza</td></tr>
+  <tr><td>.</td><td>jeden krok</td></tr>
+  <tr><td>R</td><td>reset do t=0</td></tr>
+  <tr><td>F</td><td>dopasuj widok</td></tr>
+  <tr><td>Ctrl+D</td><td>duplikuj obiekt</td></tr>
+  <tr><td>Del</td><td>usuń obiekt</td></tr>
+  <tr><td>F1</td><td>ta pomoc</td></tr>
+  </table>
+  <div class="groupTitle" style="margin-top:12px">Jak sprawdzić, czy symulator nie kłamie</div>
+  <ul class="hint">
+    <li><b>Fresnel:</b> ustaw płytkę i zmierz |r|, |t| — porównaj z (1−n)/(1+n).</li>
+    <li><b>Mie:</b> scenariusz „cylinder PEC” — SCS porównaj z szeregiem Mie (panel Metryki).</li>
+    <li><b>PML:</b> impuls + sonda — brak powracającego echa (testy: −96 dB).</li>
+    <li><b>Dyspersja:</b> złoto/srebro z ADE — sprawdź, że ε(λ) zmienia znak przy plazmonie.</li>
+  </ul>
+  <div class="groupTitle" style="margin-top:12px">Poza zakresem</div>
+  <p class="hint">Efekty kwantowe (pojedyncze fotony, splątanie), OTW, emisja termiczna i fluktuacje próżni. Światło częściowo spójne: przybliżamy przez szerokopasmowy impuls + FFT lub uśrednianie realizacji.</p>`;
+}
+
+// ---------------------------------------------------------------- eksport
+function exportPNG() {
+  const scale = 1;
+  const w = state.grid?.nx || 800, h = state.grid?.ny || 600;
+  const c = document.createElement('canvas');
+  c.width = w * scale; c.height = h * scale;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(glc, 0, 0, c.width, c.height);
+  c.toBlob((blob) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `lightsim_${state.settings.viewKind}_${Date.now()}.png`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+}
+function saveProject() {
+  const j = state.scene.toJSON();
+  j.settings = state.settings;
+  const blob = new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `lightsim_project_${Date.now()}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+function loadProject(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const j = JSON.parse(r.result);
+      state.scene = Scene.fromJSON(j);
+      if (j.settings) Object.assign(state.settings, j.settings);
+      $('#lambda').value = (state.scene.lambda * 1e9).toFixed(1);
+      $('#lambdaUnit').value = 'nm';
+      fitView(); rebuild(); drawOverlay(); updateLambdaInfo();
+      hud('Projekt wczytany.', 'info');
+    } catch (err) { hud('Błąd wczytywania: ' + err.message, 'err'); }
+  };
+  r.readAsText(f);
+}
+
+// ---------------------------------------------------------------- debug/API
+window.__api = { state, get worker() { return worker; }, stepOnce, rebuild, runSteady, runMetrics, runAB, drawOverlay, buildPreset, startDimEdit, parseDim, dimUnderPointer, drawObjectScore: () => state.dimHits };
+
+init();

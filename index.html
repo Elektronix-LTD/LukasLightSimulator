@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LightSimulator — FDTD / Maxwell</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <span class="logo">◈</span>
+      <div>
+        <div class="title">LightSimulator</div>
+        <div class="subtitle">pełne równania Maxwella · Yee FDTD · metamateriały i płaszcze</div>
+      </div>
+    </div>
+    <div class="lambdaBox">
+      <label for="lambda" data-help="lambda">λ</label>
+      <input id="lambda" data-help="lambda" type="number" step="1" min="1" value="550">
+      <select id="lambdaUnit" data-help="lambda">
+        <option value="nm" selected>nm</option>
+        <option value="µm">µm</option>
+        <option value="mm">mm</option>
+        <option value="m">m</option>
+      </select>
+      <div id="lambdaInfo" class="lambdaInfo"></div>
+    </div>
+    <div class="spacer"></div>
+    <div id="engineBadge" class="badge" title="Silnik obliczeniowy">CPU worker</div>
+    <div id="fpsBadge" class="badge" title="Kroki/s i FPS">—</div>
+    <button id="btnHelp" class="ghost" title="Pomoc (F1)">?</button>
+  </header>
+
+  <aside id="toolbar">
+    <button class="tool" id="btnNew" data-help="newSim" title="Nowa symulacja — czyści wszystko (N)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2.5h8l4 4v15H6z"/><path d="M14 2.5v4h4"/><path d="M9 13h6M12 10v6"/></svg>
+    </button>
+    <div class="sep"></div>
+    <button class="tool" data-tool="select" data-help="toolSelect" title="Zaznacz / przesuń (V) — przytrzymaj X/Y/Z, aby zablokować oś">
+      <svg viewBox="0 0 24 24"><path d="M6 3l12 9-5 1 3 6-3 1-3-6-4 3z"/></svg>
+    </button>
+    <button class="tool" data-tool="pan" data-help="toolPan" title="Przesuń widok (H lub środkowy przycisk)">
+      <svg viewBox="0 0 24 24"><path d="M9 3v8a2 2 0 014 0V5a2 2 0 014 0v9l2-2a2 2 0 013 3l-4 5H8l-4-6a2 2 0 013-2z"/></svg>
+    </button>
+    <div class="sep"></div>
+    <div class="addWrap">
+      <button class="tool" id="btnAdd" title="Dodaj obiekt (A)">
+        <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke-width="2" fill="none" stroke="currentColor"/></svg>
+      </button>
+      <div id="addMenu" class="menu hidden">
+        <div class="menuItem" data-add="rect">Prostopadłościan</div>
+        <div class="menuItem" data-add="circle">Koło / elipsa</div>
+        <div class="menuItem" data-add="triangle">Trójkąt (pryzmat)</div>
+        <div class="menuItem" data-add="polygon">Wielokąt</div>
+        <div class="menuItem" data-add="ring">Pierścień</div>
+        <div class="menuSep"></div>
+        <div class="menuItem" data-add="array">Szyk metaatomów</div>
+        <div class="menuItem" data-add="pc">Kryształ fotoniczny</div>
+        <div class="menuSep"></div>
+        <div class="menuItem" data-add="cloak">Płaszcz Pendry'ego</div>
+        <div class="menuItem" data-add="carpet">Płaszcz dywanowy</div>
+      </div>
+    </div>
+    <button class="tool" data-tool="source" title="Dodaj źródło (S)">☀</button>
+    <button class="tool" data-tool="probe" data-help="toolProbe" title="Sonda pola (P)">◉</button>
+    <button class="tool" data-tool="screen" data-help="toolScreen" title="Ekran obserwacyjny (L) — kliknij, aby postawić">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3v18"/><path d="M11 7h3M11 12h5M11 17h3" stroke-width="1.3"/></svg>
+    </button>
+    <div class="sep"></div>
+    <button class="tool" id="btnAB" data-help="btnAB" title="Porównanie A/B (płaszcz vs bez)">A/B</button>
+  </aside>
+
+  <main id="stage">
+    <canvas id="gl"></canvas>
+    <canvas id="ov"></canvas>
+    <div id="legend">
+      <div id="legendBar"></div>
+      <div class="legendLabels"><span id="legMin">—</span><span id="legMax">—</span></div>
+      <div id="legendUnit"></div>
+    </div>
+    <div id="hud"></div>
+    <div id="viewControls">
+      <select id="viewKind" data-help="viewKind" title="Wyświetlana wielkość">
+        <option value="Ez">Ez (pole elektryczne)</option>
+        <option value="scattered">pole rozproszone (E − E_padające)</option>
+        <option value="absE">|E|</option>
+        <option value="absE2">|E|² (natężenie)</option>
+        <option value="Hy">Hy</option>
+        <option value="Hx">Hx</option>
+        <option value="absH">|H|</option>
+        <option value="S">|S| (Poynting)</option>
+        <option value="energy">gęstość energii</option>
+        <option value="eps">ε_r</option>
+        <option value="mu">μ_r</option>
+        <option value="dftAmp">|E| (DFT, stan ustalony)</option>
+        <option value="phase">faza (DFT)</option>
+      </select>
+      <select id="cmap" data-help="cmap" title="Mapa kolorów"></select>
+      <select id="scaleMode" data-help="scaleMode" title="Skala">
+        <option value="lin">liniowa</option>
+        <option value="db">dB</option>
+      </select>
+    </div>
+  </main>
+
+  <aside id="panel">
+    <nav id="tabs">
+      <button data-tab="scene" class="active">Scena</button>
+      <button data-tab="source">Źródło</button>
+      <button data-tab="mat">Materiał</button>
+      <button data-tab="metrics">Metryki</button>
+      <button data-tab="num">Numeryka</button>
+      <button data-tab="help">Pomoc</button>
+    </nav>
+    <div id="tabBody"></div>
+  </aside>
+
+  <footer id="transport">
+    <button id="btnPlay" class="primary" data-help="btnPlay" title="Start/Pauza (spacja)">▶</button>
+    <button id="btnStep" data-help="btnStep" title="Krok (.)">⏯︎</button>
+    <button id="btnReset" data-help="btnReset" title="Do t=0 (R)">⏮</button>
+    <div class="speed">
+      <label>prędkość</label>
+      <input id="speed" data-help="speed" type="range" min="1" max="120" value="40">
+      <span id="speedVal">40</span>
+    </div>
+    <div class="readouts">
+      <span>krok <b id="roStep">0</b></span>
+      <span>t <b id="roTime">0</b> fs</span>
+      <span>Δt <b id="roDt">—</b></span>
+      <span>λ/kom. <b id="roCells">—</b></span>
+    </div>
+    <div class="spacer"></div>
+    <button id="btnPng" class="ghost" data-help="btnPng" title="Zrzut PNG">PNG</button>
+    <button id="btnSave" class="ghost" data-help="btnSave" title="Zapisz projekt (JSON)">Zapisz</button>
+    <button id="btnLoad" class="ghost" title="Wczytaj projekt">Wczytaj</button>
+  </footer>
+</div>
+<input type="file" id="fileInput" accept=".json" hidden>
+<div id="ctxMenu" class="menu hidden"></div>
+<div id="helpPop" class="helpPop hidden"></div>
+<div id="modal" class="modal hidden"><div class="modalBox"><div id="modalBody"></div><button id="modalClose">Zamknij</button></div></div>
+<script type="module" src="js/ui/app.js"></script>
+</body>
+</html>

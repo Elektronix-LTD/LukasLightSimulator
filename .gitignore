@@ -1,0 +1,16 @@
+# zależności / artefakty
+node_modules/
+package-lock.json
+
+# logi i wyniki testów
+*.log
+tests/last-run.txt
+
+# systemowe
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# tymczasowe
+*.tmp
+*.bak
