@@ -698,7 +698,7 @@ function setupMouse() {
         state.selection = hit.id;
         if (hit.isScreen) {
           const cur = (document.querySelector('#tabs button.active') || {}).dataset?.tab;
-          if (cur !== 'scene' && cur !== 'metrics') selectTab('scene');
+          if (cur !== 'metrics') selectTab('metrics');   // podgląd prążków żyje w Metrykach
         }
         state.drag = { id: hit.id, mode: 'move', startX: wx, startY: wy, o0: { x: hit.x, y: hit.y, w: hit.w, h: hit.h } };
         ov.style.cursor = 'move';
@@ -774,12 +774,21 @@ const HANDLE_CURSOR = {
 /** Pozycje 8 uchwytów w świecie: róg + środek krawędzi. */
 function handlePoints(o) {
   const b = bounds(o);
+  const [x0, y0] = w2s(b.minx, b.maxy), [x1, y1] = w2s(b.maxx, b.miny);
+  const pw = Math.abs(x1 - x0), ph = Math.abs(y1 - y0);
   const mx = (b.minx + b.maxx) / 2, my = (b.miny + b.maxy) / 2;
-  return [
+  const all = [
     ['nw', b.minx, b.maxy], ['n', mx, b.maxy], ['ne', b.maxx, b.maxy],
     ['w', b.minx, my], ['e', b.maxx, my],
     ['sw', b.minx, b.miny], ['s', mx, b.miny], ['se', b.maxx, b.miny],
   ];
+  // na bardzo cienkim obiekcie (np. ekran 2 px) uchwyty środka krótszego boku
+  // leżą na linii i przechwytują klik — wtedy je pomijamy
+  return all.filter(([nm]) => {
+    if ((nm === 'w' || nm === 'e') && pw < 12) return false;
+    if ((nm === 'n' || nm === 's') && ph < 12) return false;
+    return true;
+  });
 }
 
 function handleUnderPointer(sx, sy) {
@@ -835,6 +844,7 @@ function addScreen(wx, wy) {
   state.scene.add(o);
   state.selection = o.id;
   setTool('select');            // od razu można go przesuwać, a nie stawiać kolejny
+  selectTab('metrics');
   rebuild(); drawOverlay(); renderPanel();
   hud('Ekran dodany. Uruchom symulację — prążki pojawią się na ekranie.', 'info');
   return o;
@@ -1105,7 +1115,6 @@ function scenePanelHTML() {
     </div>
     <div class="row" style="margin-top:6px"><button class="btn warn" data-act="newSim">Nowa symulacja (czyści wszystko)</button></div>
   </div>
-  ${(state.scene.byId(state.selection) || {}).isScreen ? screenCardHTML(state.scene.byId(state.selection)) : ''}
   <div class="group"><div class="groupTitle">Gotowe sceny</div>
     <select id="presetSel" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:5px">
       ${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('')}
