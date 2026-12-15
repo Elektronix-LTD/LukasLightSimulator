@@ -1576,7 +1576,7 @@ async function runSteady() {
     await wait;
     const frac = Math.min(1, done / total);
     if (!prog) { prog = document.createElement('div'); prog.className = 'hudItem info'; $('#hud').appendChild(prog); }
-    prog.textContent = `Stabilizacja: ${(frac * 100).toFixed(0)}% (${done}/${total} kroków, ${((performance.now() - t0) / 1000).toFixed(1)} s)`;
+    prog.textContent = `Symulacja: ${(frac * 100).toFixed(0)}% (krok ${done}/${total}, ${((performance.now() - t0) / 1000).toFixed(1)} s)`;
   }
   if (prog) prog.remove();
   state.busy = false;
