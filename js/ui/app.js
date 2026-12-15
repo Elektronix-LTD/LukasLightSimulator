@@ -10,7 +10,7 @@ import { buildGridMaterialMap } from '../physics/grid.js';
 import { preflight, memory2D, recommendGrid } from '../physics/estimator.js';
 import { CODATA, freqFromLambda, photonEnergyEv, bandName, isVisible, formatLength } from '../core/constants.js';
 import { wavelengthToRGB, SOURCE_PRESETS, presetSpectrum } from '../core/spectrum.js';
-import { MAT_BY_ID, MATERIALS, nk } from '../materials/library.js';
+import { MAT_BY_ID, MATERIALS, MATERIAL_OPACITY, nk } from '../materials/library.js';
 import { validateExpr, EXPR_EXAMPLES } from '../core/expr.js';
 import { POL_PRESETS, jonesFrom, stokes, ellipseFromStokes, poincarePoint } from '../physics/polarization.js';
 import { contains, bounds, equivalentRadius } from '../physics/geometry.js';
@@ -480,7 +480,8 @@ function drawObject(o, sel) {
   ctx.moveTo(pts[0][0], pts[0][1]);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
   ctx.closePath();
-  ctx.fillStyle = hexA(mat.color || '#8899aa', o.__tensor ? 0.22 : 0.42);
+  const alpha = o.__tensor ? 0.22 : (MATERIAL_OPACITY[o.material?.id] ?? (o.material?.id === 'vacuum' ? 0.14 : 0.42));
+  ctx.fillStyle = hexA(mat.color || '#8899aa', alpha);
   ctx.fill();
   ctx.strokeStyle = sel ? '#4cc9f0' : hexA(mat.color || '#8899aa', 0.95);
   ctx.lineWidth = sel ? 2 : 1.2;

@@ -167,6 +167,18 @@ export const MATERIALS = [
 
 export const MAT_BY_ID = Object.fromEntries(MATERIALS.map((m) => [m.id, m]));
 
+/**
+ * Krycie przy rysowaniu obiektu na płótnie (1 = nieprzezroczysty).
+ * Metale, PEC i absorbery są fizycznie nieprzezroczyste — rysowanie ich
+ * jako „szkła” (42%) było mylące. Dielektryki zostają półprzezroczyste,
+ * żeby było widać pole w środku.
+ */
+export const MATERIAL_OPACITY = {
+  pec: 0.92, pmc: 0.92, screen_black: 0.97,
+  absorber: 0.92, absorber_soft: 0.9,
+  au: 0.9, ag: 0.9, al: 0.9, cu: 0.9, ito: 0.6,
+};
+
 // --- Ewaluacja ε(λ) ---------------------------------------------------------
 /** Zwraca zespolone ε = [re, im] dla modelu materiału (bez μ). */
 export function epsModel(model, lamM) {
