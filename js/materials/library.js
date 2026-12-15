@@ -93,7 +93,7 @@ export const MATERIALS = [
       { f: 0.010, g: ev2w(0.345), w0: ev2w(0.830) },
       { f: 0.071, g: ev2w(0.870), w0: ev2w(1.673) },
       { f: 0.601, g: ev2w(2.494), w0: ev2w(2.293) } ] },
-    color: '#ffcc55', notes: 'Rakic 1998. Plazmon ≈ 520 nm (ε_r≈0). Pasmo 0.1–6 eV.',
+    color: '#ffcc55', notes: 'Rakic 1998 (Drude+4 Lorentza). Pasmo 0.1–6 eV. UWAGA: przy 550 nm model daje ε″≈10, dane J&C ≈2 — straty są zawyżone, traktuj jako górną granicę.',
   },
   {
     id: 'ag', name: 'Srebro (Ag)', category: 'metale',
@@ -102,7 +102,7 @@ export const MATERIALS = [
       { f: 0.065, g: ev2w(3.886), w0: ev2w(4.09) },
       { f: 0.124, g: ev2w(0.452), w0: ev2w(5.01) },
       { f: 0.011, g: ev2w(4.0), w0: ev2w(5.78) } ] },
-    color: '#dfe8f0', notes: 'Rakic 1998. Najniższe straty w widzialnym; plazmon ≈ 410 nm.',
+    color: '#dfe8f0', notes: 'Rakic 1998. Najniższe straty w widzialnym; plazmon ≈ 410 nm. Straty modelu mogą być zawyżone — patrz uwaga przy złocie.',
   },
   {
     id: 'al', name: 'Aluminium (Al)', category: 'metale',

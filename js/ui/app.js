@@ -10,7 +10,7 @@ import { buildGridMaterialMap } from '../physics/grid.js';
 import { preflight, memory2D, recommendGrid } from '../physics/estimator.js';
 import { CODATA, freqFromLambda, photonEnergyEv, bandName, isVisible, formatLength } from '../core/constants.js';
 import { wavelengthToRGB, SOURCE_PRESETS, presetSpectrum } from '../core/spectrum.js';
-import { MAT_BY_ID, MATERIALS, MATERIAL_OPACITY, nk } from '../materials/library.js';
+import { MAT_BY_ID, MATERIALS, MATERIAL_OPACITY, nk, polesOf } from '../materials/library.js';
 import { validateExpr, EXPR_EXAMPLES } from '../core/expr.js';
 import { POL_PRESETS, jonesFrom, stokes, ellipseFromStokes, poincarePoint } from '../physics/polarization.js';
 import { contains, bounds, equivalentRadius } from '../physics/geometry.js';
@@ -222,7 +222,19 @@ function rebuild() {
     const m = 1 / mats.imZZ[p]; if (m > 1e-3 && m < minMu) minMu = m;
     const mx = 1 / mats.imXX[p]; if (mx > 1e-3 && mx < minMu) minMu = mx;
   }
-  const dtScale = Math.max(0.08, Math.min(1, Math.sqrt(Math.max(1e-6, minEps * minMu))));
+  let dtScale = Math.max(0.08, Math.min(1, Math.sqrt(Math.max(1e-6, minEps * minMu))));
+  // Dyspersja: plazma/rezonans narzuca ostrzejszy warunek niż Courant.
+  // Zmierzone: dt·ωp <= ~0.4 jest stabilne (0.5 granica, 0.7 wybuch dla złota).
+  const tUnit = g.dx / 299792458;
+  let wMax = 0;
+  for (const o of state.scene.objects) {
+    if (o.hidden || !o.material || o.material.dispersion !== true) continue;
+    for (const q of polesOf(o.material.id ?? 'vacuum', state.scene.lambda).poles) {
+      wMax = Math.max(wMax, (q.wp || 0) * tUnit, (q.w0 || 0) * tUnit);
+    }
+  }
+  if (wMax > 0 && 0.4 / wMax < dtScale) { dtScale = 0.4 / wMax; }
+  state.wMaxNorm = wMax;
   const dtNorm = 0.99 / Math.SQRT2 * dtScale;
   state.dtScale = dtScale;
 
@@ -264,7 +276,7 @@ function rebuild() {
     steps: Math.round(30 / g.fNorm), precision: state.settings.precision, dfts: 1, pml: state.settings.pml,
   });
   drawHud(pf.warnings);
-  if (dtScale < 0.75) hud(`CFL: ε_min·μ_min = ${(minEps*minMu).toExponential(2)} → dt zmniejszony ×${(1/dtScale).toFixed(1)} (symulacja wolniejsza). Fizyka wymaga tego dla ε<1.`, 'info');
+  if (dtScale < 0.75) hud(`dt zmniejszony ×${(1/dtScale).toFixed(1)}: ${wMax > 1 ? 'plazma/rezonans (ω_p=' + wMax.toFixed(2) + ')' : 'ε<1'} — to wymóg stabilności, symulacja jest wolniejsza.`, 'info');
 
   state.busy = true;
   const built = waitFor('built');

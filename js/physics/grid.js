@@ -190,7 +190,7 @@ export function buildGridMaterialMap(scene, nx, ny, opts = {}) {
       wp: q.wp ? q.wp * tUnit : 0,
       gamma: q.gamma ? q.gamma * tUnit : 0,
       w0: q.w0 ? q.w0 * tUnit : 0,
-      Kc: q.Kc ? q.Kc * tUnit2 : 0,
+      Kc: (q.K ?? q.Kc) ? (q.K ?? q.Kc) * tUnit2 : 0,
       dEps: q.dEps || 0,
       tau: q.tau ? q.tau / tUnit : 1,
     }));
