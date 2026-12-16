@@ -202,7 +202,12 @@ function computeGrid() {
   for (const o of s.objects) {
     if (o.hidden || o.__tensor) continue;
     const id = o.material?.id;
-    if (id && MAT_BY_ID[id] && id !== 'pec' && id !== 'pmc') { const { n } = nk(id, lam); if (isFinite(n) && n < 20) nMax = Math.max(nMax, n); }
+    if (id && MAT_BY_ID[id] && id !== 'pec' && id !== 'pmc') {
+      const { n, k } = nk(id, lam);
+      // tylko materialy PRZEZROCZYSTE podnosza wymagania: dla metali/absorberow
+      // o rozdzielczosci decyduje glebokosc wnikania, nie n (zlotо: n=1.77 dawalo 2x siatke)
+      if (isFinite(n) && n < 20 && k < 0.05) nMax = Math.max(nMax, n);
+    }
     if (o.material?.exprs?.eps) {
       const c = validateExpr(o.material.exprs.eps);
       if (c.ok && c.sample > 0) nMax = Math.max(nMax, Math.sqrt(c.sample));
