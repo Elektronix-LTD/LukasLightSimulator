@@ -215,7 +215,10 @@ export const PRESETS = {
         id: newId('prism'), type: 'triangle', x: L(11, lam), y: L(7, lam), w: L(6, lam), h: L(6, lam), rot: 0,
         z: 0, d: 1, name: 'pryzmat BK7', layer: 'obiekty', material: { id: 'bk7', exprs: {} },
       });
-      s.sources.push(beamSource(s, { waist: 2.2, y0: 0.42, angle: 18, wave: { type: 'cw' } }));
+      // Celowanie: 18° przechodziło NAD pryzmatem (wiązka trafiała w okolice
+      // wierzchołka/obok i prawie nic nie przechodziło). Pozioma wiązka na
+      // wysokości 0.39H przecina lewą i prawą ścianę pryzmatu w środku.
+      s.sources.push(beamSource(s, { waist: 1.6, y0: 0.39, angle: 0, wave: { type: 'cw' } }));
       return s;
     },
   },
