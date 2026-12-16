@@ -65,6 +65,9 @@ export class FDTD2D {
     this.sources = []; this.probes = []; this.monitors = []; this.dfts = [];
     this.dftWarmup = 0;   // kroki pomijane w DFT (transient źródła)
     this.showIncident = true;  // wyświetlanie: poza TF/SF dopełniamy falę padającą (pole całkowite)
+    this.avgIntensity = false; // wyświetlanie: średnia krocząca |E|² (natężenie) zamiast chwilowego E²
+    this.e2Avg = null;         // bufor średniej (alokowany leniwie)
+    this.avgAlpha = 0.02;      // stała wygładzania (zależna od częstotliwości, patrz setIntensityAverage)
     this.heat = {};            // {objectId: {acc, n, p, e}} — moc/energia pochłaniana
     this.absCells = null; this.absA = 0;   // idealny absorber (σ_e = σ_m)
     this.heatPeriod = 60;      // kroków na okres (ustawiane z częstotliwości DFT)
@@ -171,6 +174,30 @@ export class FDTD2D {
 
   step(nsteps = 1) { for (let s = 0; s < nsteps; s++) this._step1(); }
 
+  /**
+   * Włącza/wyłącza średnią kroczącą |E|² (natężenie w sensie fizycznym).
+   * E² fali monochromatycznej oscyluje z 2ω, więc chwilowe |E|² miga w całej
+   * domenie — także po prawej stronie, gdzie fala po prostu przechodzi.
+   * Stała czasowa ~3.3 okresy E² (alpha = 0.3·f·dt), resztkowe tętnienie ~2.4%.
+   */
+  setIntensityAverage(on, fNorm = 0.05) {
+    const want = !!on;
+    if (want && !this.e2Avg) this.e2Avg = new Float32Array(this.n);
+    if (want && fNorm > 0) this.avgAlpha = Math.min(0.25, Math.max(1e-4, 0.3 * fNorm * this.dt));
+    this.avgIntensity = want;
+  }
+
+  _accumulateE2() {
+    const a = this.avgAlpha, b = 1 - a, avg = this.e2Avg, n = this.n;
+    if (this.pol === 'TMz') {
+      const E = this.ez;
+      for (let p = 0; p < n; p++) { const v = E[p] * E[p]; avg[p] = b * avg[p] + a * v; }
+    } else {
+      const Ex = this.ex, Ey = this.ey;
+      for (let p = 0; p < n; p++) { const v = Ex[p] * Ex[p] + Ey[p] * Ey[p]; avg[p] = b * avg[p] + a * v; }
+    }
+  }
+
   _step1() {
     if (this.pol === 'TMz') { this._updateHtm(); } else { this._updateEte(); }
     if (this.disper) this._adeUpdate();
@@ -178,6 +205,7 @@ export class FDTD2D {
     if (this.disper) this._applyPolarization();
     this._applyAbsorber();
     if (this.kerr) this._applyKerr();
+    if (this.avgIntensity) this._accumulateE2();
     this.t += this.dt; this.stepCount++;
     for (const s of this.sources) s.apply?.(this, this.t);
     if (this.dfts.length) this._accumulateDFT();
@@ -474,6 +502,7 @@ export class FDTD2D {
     if (this.disper) for (const g of this.disper.groups) for (const pole of g.poles) { pole.J.forEach((a) => a.fill(0)); pole.P.forEach((a) => a.fill(0)); }
     this.t = 0; this.stepCount = 0;
     this.heat = {};
+    if (this.e2Avg) this.e2Avg.fill(0);
     for (const d of this.dfts) { d.re.fill(0); d.im.fill(0); d.count = 0; }
     for (const p of this.probes) p.history.length = 0;
     for (const m of this.monitors) { m.flux = 0; m.acc = { sum: 0, comp: 0 }; }
@@ -503,6 +532,27 @@ export class FDTD2D {
         if (tm) { const tmp = Float32Array.from(this.ez); this._addIncidentOutside(tmp, 'ez'); for (let p = 0; p < n; p++) out[p] = tmp[p] * tmp[p]; }
         else for (let p = 0; p < n; p++) out[p] = this.ex[p] ** 2 + this.ey[p] ** 2;
         break;
+      case 'intensityAvg': {
+        // srednia po okresie: nie miga z 2*omega (fizyka: E^2 oscyluje, natezenie nie)
+        if (!this.e2Avg) { out.fill(0); break; }
+        out.set(this.e2Avg);
+        // Poza pudelkiem TF/SF solver trzyma TYLKO pole rozproszone, a wyswietlanie
+        // doptelnia fale padajaca - dla sredniej dodajemy jej natezenie |A|^2/2
+        // (czlon interferencyjny wymagalby fazorow; tu go nie ma).
+        if (!tm || !this.showIncident) break;
+        const src = this.sources.find((x) => x.kind === 'tfsf' && x.box);
+        if (!src) break;
+        const A = src.amp ?? 1, add = 0.5 * A * A, b = src.box;
+        const np = this.pml ? this.pml.npml : 0;
+        for (let j = np; j < this.ny - np; j++) {
+          const insideJ = j >= b.j0 && j <= b.j1;
+          for (let i = np; i < this.nx - np; i++) {
+            if (insideJ && i >= b.i0 && i <= b.i1) continue;
+            out[i + j * this.nx] += add;
+          }
+        }
+        break;
+      }
       case 'absE':
         if (tm) { const tmp = Float32Array.from(this.ez); this._addIncidentOutside(tmp, 'ez'); for (let p = 0; p < n; p++) out[p] = Math.abs(tmp[p]); }
         else for (let p = 0; p < n; p++) out[p] = Math.hypot(this.ex[p], this.ey[p]);
@@ -585,7 +635,7 @@ export class FDTD2D {
       }
       default: out.set(this.ez);
     }
-    if (['Ez', 'absE', 'absE2', 'intensity', 'S', 'energy', 'scattered', 'spectral'].includes(kind)) this._clearPmlRing(out);
+    if (['Ez', 'absE', 'absE2', 'intensity', 'intensityAvg', 'S', 'energy', 'scattered', 'spectral'].includes(kind)) this._clearPmlRing(out);
     return out;
   }
 }

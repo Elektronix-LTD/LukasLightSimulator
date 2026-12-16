@@ -480,7 +480,7 @@ function drawLegend() {
   }
   $('#legendBar').style.background = `linear-gradient(90deg, ${grad.join(',')})`;
   const k = state.settings.viewKind;
-  const unit = { scattered: 'pole rozproszone', Ez: 'V/m (norm.)', Hy: 'A/m (norm.)', absE: '|E|', absE2: '|E|²', eps: 'ε_r', mu: 'μ_r', energy: 'u (norm.)', S: '|S|' }[k] || '';
+  const unit = { scattered: 'pole rozproszone', Ez: 'V/m (norm.)', Hy: 'A/m (norm.)', absE: '|E|', absE2: '|E|² (chwilowe)', intensityAvg: '⟨|E|²⟩ (średnia)', eps: 'ε_r', mu: 'μ_r', energy: 'u (norm.)', S: '|S|' }[k] || '';
   $('#legendUnit').textContent = unit;
   $('#legMin').textContent = fmtNum(state.settings.vmin);
   $('#legMax').textContent = fmtNum(state.settings.vmax);

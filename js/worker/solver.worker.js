@@ -51,12 +51,15 @@ self.onmessage = (e) => {
       }
       case 'run': {
         if (!solver) throw new Error('Solver nie zainicjalizowany');
-        const t0 = performance.now();
-        solver.step(msg.steps || 1);
-        const dtms = performance.now() - t0;
         const kind = msg.display?.kind || lastKind;
         const comp = msg.display?.comp || lastComp;
         lastKind = kind; lastComp = comp;
+        // srednia |E|^2 liczymy tylko gdy jest pokazywana (1 petla na krok)
+        if (kind === 'intensityAvg') solver.setIntensityAverage(true, solver.sources.find((x) => x.f)?.f || 0.05);
+        else if (solver.avgIntensity) solver.setIntensityAverage(false);
+        const t0 = performance.now();
+        solver.step(msg.steps || 1);
+        const dtms = performance.now() - t0;
         const buf = recycleBuf && recycleBuf.length === solver.n ? recycleBuf : new Float32Array(solver.n);
         recycleBuf = null;
         solver.computeDisplay(kind, buf, { comp });

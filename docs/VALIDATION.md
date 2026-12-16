@@ -144,6 +144,28 @@ zweryfikowane w tym środowisku i dlatego nie jest domyślne.
 
 ---
 
+## 8b. Migotanie „natężenia" (|E|²)
+
+E² fali monochromatycznej oscyluje z **2ω**, więc chwilowe |E|² miga w całej
+domenie — także tam, gdzie fala po prostu przechodzi (nie jest to błąd solvera
+ani odbicie). Dlatego tryb „natężenie" pokazuje **średnią kroczącą** ⟨|E|²⟩
+(EMA, α = 0.3·f·dt ⇒ stała czasowa ≈ 3.3 okresu E²).
+
+| wielkość | tętni (max−min)/(max+min) |
+|---|---|
+| \|E\|² chwilowe | **100 %** (0 → max) |
+| ⟨\|E\|²⟩ średnia | **2.4 %** |
+| ⟨\|E\|²⟩ poza pudełkiem TF/SF | 0 % (dodawane \|A\|²/2) |
+
+Średnia w próżni = 0.500 dla amplitudy 1 (czyli A²/2 — zgodne z teorią).
+Poza pudełkiem TF/SF solver trzyma tylko pole rozproszone, więc do średniej
+dodawane jest natężenie fali padającej **bez członu interferencyjnego**
+(ten wymaga fazorów, nie samych wartości średnich).
+
+Test: `node tests/debug-intensity.js` (PASS: średnia stabilna, chwilowe miga).
+
+---
+
 ## 9. Czego NIE zwalidowano
 
 - 3D (niezaimplementowane),
