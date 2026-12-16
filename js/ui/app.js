@@ -692,15 +692,15 @@ function drawScreen(o) {
       const I = Math.min(1, Math.sqrt(prof.I[k] / mx));
       const x = ax + nx * t, y = ay + ny * t;
       const L = 1 + 5 * I;
-      ctx.strokeStyle = `rgba(200,255,225,${(0.10 + 0.55 * I).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(190,235,215,${(0.05 + 0.28 * I).toFixed(3)})`;
       ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + px * L, y + py * L); ctx.stroke();
     }
   }
   // sama linia ekranu — grubsza, żeby było widać i łatwiej trafić
-  ctx.strokeStyle = '#3ddc97'; ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(61,220,151,0.55)'; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-  ctx.fillStyle = 'rgba(61,220,151,0.9)'; ctx.font = '10px ui-monospace';
+  ctx.fillStyle = 'rgba(120,200,165,0.7)'; ctx.font = '10px ui-monospace';
   ctx.fillText('ekran', (ax + bx) / 2 + 7, (ay + by) / 2 + 3);
 }
 
