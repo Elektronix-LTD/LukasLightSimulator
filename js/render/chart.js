@@ -8,7 +8,7 @@ export class Chart {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.opts = { padding: 34, grid: '#1d2636', axis: '#4a5568', text: '#93a4bd', bg: 'transparent', ...opts };
+    this.opts = { padding: 34, grid: '#2c3f4d', axis: '#5f8299', text: '#9dbdd6', bg: 'transparent', ...opts };
   }
   clear() {
     const { ctx, canvas } = this;
@@ -58,7 +58,7 @@ export class Chart {
     if (opts.yLabel) { ctx.save(); ctx.translate(10, H / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(opts.yLabel, 0, 0); ctx.restore(); }
     // serie
     for (const s of series) {
-      ctx.strokeStyle = s.color || '#4cc9f0';
+      ctx.strokeStyle = s.color || '#65a5d1';
       ctx.lineWidth = s.width || 1.5;
       ctx.beginPath();
       let started = false;
@@ -73,7 +73,7 @@ export class Chart {
     let ly = P + 4;
     for (const s of series) {
       if (!s.label) continue;
-      ctx.fillStyle = s.color || '#4cc9f0'; ctx.fillRect(W - P - 92, ly, 8, 8);
+      ctx.fillStyle = s.color || '#65a5d1'; ctx.fillRect(W - P - 92, ly, 8, 8);
       ctx.fillStyle = this.opts.text; ctx.fillText(s.label, W - P - 80, ly + 8);
       ly += 14;
     }

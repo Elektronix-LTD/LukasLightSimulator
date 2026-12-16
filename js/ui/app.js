@@ -838,15 +838,15 @@ function drawScreen(o) {
       const I = Math.min(1, Math.sqrt(prof.I[k] / mx));
       const x = ax + nx * t, y = ay + ny * t;
       const L = 1 + 5 * I;
-      ctx.strokeStyle = `rgba(255,214,170,${(0.05 + 0.28 * I).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(160,205,235,${(0.05 + 0.30 * I).toFixed(3)})`;
       ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + px * L, y + py * L); ctx.stroke();
     }
   }
   // sama linia ekranu — grubsza, żeby było widać i łatwiej trafić
-  ctx.strokeStyle = 'rgba(255,144,0,0.55)'; ctx.lineWidth = 1.4;
+  ctx.strokeStyle = 'rgba(101,165,209,0.65)'; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,178,122,0.75)'; ctx.font = '10px ui-monospace';
+  ctx.fillStyle = 'rgba(157,189,214,0.8)'; ctx.font = '10px ui-monospace';
   ctx.fillText('ekran', (ax + bx) / 2 + 7, (ay + by) / 2 + 3);
 }
 
@@ -1538,7 +1538,7 @@ function screenCardHTML(scr) {
       <div class="kv"><span>widoczność prążków</span><span>${(pr.vis * 100).toFixed(0)}%</span></div>
       <div class="kv"><span>źródło</span><span>${pr.useDFT ? 'DFT (ustalone)' : 'chwilowe'}</span></div>`
       : '<div class="hint">Brak danych — uruchom symulację (albo kliknij „Odśwież profil”).</div>'}
-    <div class="row"><button class="btn" data-act="sampleScreen">Odśwież profil</button></div>
+    <div class="row"><button class="btn info" data-act="sampleScreen">Odśwież profil</button></div>
   </div>`;
 }
 
@@ -1578,7 +1578,7 @@ function metricsPanelHTML() {
   ${scr ? screenCardHTML(scr) : ''}
   ${selObj ? heatCardHTML(selObj) : ''}
   <div class="group"><div class="groupTitle">Metryki rozproszenia</div>
-    <div class="row"><button class="btn" data-act="runMetrics">Zmierz SCS (stan ustalony)</button></div>
+    <div class="row"><button class="btn info" data-act="runMetrics">Zmierz SCS (stan ustalony)</button></div>
     <div class="hint" style="margin-top:6px">Porównanie A/B uruchamiasz przyciskiem <b>A/B</b> w pasku narzędzi.</div>
     ${m ? `<div class="kv"><span>σ obiekt</span><span>${m.sigma.toFixed(2)} λ</span></div>
       <div class="kv"><span>σ (dalekie pole)</span><span>${isFinite(m.sigmaFar) ? m.sigmaFar.toFixed(2) + ' λ' : '—'}</span></div>
@@ -1595,7 +1595,7 @@ function metricsPanelHTML() {
   <div class="group"><div class="groupTitle">Sygnał sondy + FFT</div>
     <div class="chartWrap"><canvas id="probeChart" class="chart" width="300" height="150"></canvas></div>
     <div class="chartWrap"><canvas id="fftChart" class="chart" width="300" height="150"></canvas></div>
-    <div class="row"><button class="btn" data-act="refreshProbes">Odśwież wykresy</button></div>
+    <div class="row"><button class="btn info" data-act="refreshProbes">Odśwież wykresy</button></div>
   </div>
   <div class="group"><div class="groupTitle">Uczciwie o granicach</div>
     <div class="hint">Pasywny płaszcz nie może działać szerokopasmowo (przyczynowość, Kramers–Kronig, granice Chu/Monticone–Alù). Wynik „−20 dB” w wąskim paśmie jest realny; „−60 dB w całym widzialnym” — nie.</div>
@@ -2068,8 +2068,8 @@ function paintProbeChart(msg) {
   const h1 = list[1] ? list[1].history.slice(-560) : null;
   const n = h.length;
   const chart = new Chart(c, { padding: 40 });
-  const series = [{ x: Array.from(h, (_, i) => i * (msg.dt || 1)), y: Array.from(h), color: '#ff5a1a', label: list[0].name || 'sonda 1' }];
-  if (h1) series.push({ x: Array.from(h1, (_, i) => i * (msg.dt || 1)), y: Array.from(h1), color: '#ff9000', label: list[1].name || 'sonda 2' });
+  const series = [{ x: Array.from(h, (_, i) => i * (msg.dt || 1)), y: Array.from(h), color: '#ff9000', label: list[0].name || 'sonda 1' }];
+  if (h1) series.push({ x: Array.from(h1, (_, i) => i * (msg.dt || 1)), y: Array.from(h1), color: '#65a5d1', label: list[1].name || 'sonda 2' });
   chart.plot(series, { xLabel: 't (jedn. siatki)', yLabel: 'pole' });
   const fc = document.getElementById('fftChart');
   if (fc && n > 64) {
@@ -2084,7 +2084,7 @@ function paintProbeChart(msg) {
     fft(re, im);
     const xs = [], ys = [];
     for (let i = 1; i < N / 2; i++) { xs.push(i / (N * (msg.dt || 1))); ys.push(Math.hypot(re[i], im[i])); }
-    new Chart(fc, { padding: 40 }).plot([{ x: xs, y: ys, color: '#ff9000', label: '|FFT|' }], { xLabel: 'f (1/komórkę)', yLabel: 'amplituda' });
+    new Chart(fc, { padding: 40 }).plot([{ x: xs, y: ys, color: '#65a5d1', label: '|FFT|' }], { xLabel: 'f (1/komórkę)', yLabel: 'amplituda' });
   }
 }
 
@@ -2096,7 +2096,7 @@ function drawScreenChart(o) {
   const mx = pr.max || 1;
   const xs = Array.from({ length: pr.n }, (_, k) => k / (pr.n - 1));
   const ys = Array.from(pr.I, (v) => v / mx);
-  new Chart(c, { padding: 40 }).plot([{ x: xs, y: ys, color: '#36d88e', label: '|E|²' }],
+  new Chart(c, { padding: 40 }).plot([{ x: xs, y: ys, color: '#65a5d1', label: '|E|²' }],
     { xLabel: 'pozycja na ekranie →', yLabel: 'I / I_max' });
 }
 
@@ -2108,7 +2108,7 @@ function drawHeatChart(o) {
   const dx = state.grid ? state.grid.dx : 1;
   const th = arealHeatCapacity(o);
   const A = Math.max(1e-18, o.w * o.h);
-  const seriesP = { x: hist.map((p) => p.t), y: hist.map((p) => p.p), color: '#ff9f68', label: 'P̄' };
+  const seriesP = { x: hist.map((p) => p.t), y: hist.map((p) => p.p), color: '#ff9000', label: 'P̄' };
   const seriesT = { x: hist.map((p) => p.t), y: hist.map((p) => p.e / (th.CA * A)), color: '#ff9000', label: 'ΔT (wzgl.)' };
   new Chart(c, { padding: 40 }).plot([seriesP, seriesT], { xLabel: 't (jedn. siatki)', yLabel: 'P̄ , ΔT' });
 }
@@ -2120,7 +2120,7 @@ function drawPatternChart() {
   const phi = state.metrics?.phi;
   if (!pat || !phi) return;
   const ys = pat.map((v) => 10 * Math.log10(Math.max(v, 1e-20)));
-  new Chart(c, { padding: 32 }).plot([{ x: phi, y: ys, color: '#ff5a1a', label: 'dσ/dφ' }], { xLabel: 'φ [°]', yLabel: 'dB' });
+  new Chart(c, { padding: 32 }).plot([{ x: phi, y: ys, color: '#65a5d1', label: 'dσ/dφ' }], { xLabel: 'φ [°]', yLabel: 'dB' });
 }
 
 // ---------------------------------------------------------------- HUD / modal
