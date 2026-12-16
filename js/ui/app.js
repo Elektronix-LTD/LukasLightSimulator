@@ -31,6 +31,7 @@ const state = {
   drag: null,
   playing: false,
   busy: false,
+  measuring: 0,   // licznik pomiarow (runSteady/runAB) — dopoki >0, frame NIE zdejmuje blokady
   frame: null,
   grid: null,
   mats: null,
@@ -146,7 +147,7 @@ function setupWorker() {
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'frame') {
-      state.busy = false;
+      if (!state.measuring) state.busy = false;   // podczas pomiaru blokada trzyma do konca
       state.stats.steps = m.step; state.stats.t = m.t; state.stats.ms = m.ms;
       state.stats.frames++;
       const now = performance.now();
@@ -170,6 +171,8 @@ function setupWorker() {
       // (dlatego zmiana lambda/presetu "nic nie zmieniała").
       setTimeout(() => {
         if (!worker) return;
+        // Podczas pomiaru nie wstrzykujemy podgladu: podmienilby klatki w srodku runSteady.
+        if (state.measuring) return;
         // krotki podglad (ok. 2 lambda): po zmianie lambda widac nowa fale od razu,
         // zamiast pustej klatki t=0 albo starego obrazu
         const g2 = state.grid || {};
@@ -1699,24 +1702,29 @@ async function runMetrics() {
 const sqrt2 = (a, b) => Math.hypot(a, b);
 
 async function runAB() {
-  if (state.busy) return;
+  if (state.busy || state.measuring) return;
   const cloak = state.scene.objects.find((o) => o.cloak);
   if (!cloak) { hud('Brak płaszcza na scenie — dodaj z menu „+” → płaszcz.', 'err'); return; }
-  hud('A/B: pomiar z płaszczem…', 'info');
-  await runMetrics();
-  const withCloak = state.metrics?.sigma;
-  cloak.hidden = true;
-  await rebuild();
-  hud('A/B: pomiar bez płaszcza…', 'info');
-  await runMetrics();
-  const bare = state.metrics?.sigma;
-  cloak.hidden = false;
-  await rebuild();
-  if (!(withCloak > 0) || !(bare > 0)) return;
-  const db = 10 * Math.log10(withCloak / bare);
-  state.abResult = { cloaked: withCloak, bare, db, invis: Math.max(0, 1 - withCloak / bare), pattern: state.metrics?.pattern };
-  hud(`A/B: σ ${bare.toFixed(1)}λ → ${withCloak.toFixed(1)}λ = ${db.toFixed(1)} dB`, db < -3 ? 'info' : 'err');
-  renderPanel();
+  state.measuring++;
+  try {
+    hud('A/B: pomiar z płaszczem…', 'info');
+    await runMetrics();
+    const withCloak = state.metrics?.sigma;
+    cloak.hidden = true;
+    await rebuild();
+    hud('A/B: pomiar bez płaszcza…', 'info');
+    await runMetrics();
+    const bare = state.metrics?.sigma;
+    cloak.hidden = false;
+    await rebuild();
+    if (!(withCloak > 0) || !(bare > 0)) { hud('A/B: pomiar nieudany (brak σ).', 'err'); return; }
+    const db = 10 * Math.log10(withCloak / bare);
+    state.abResult = { cloaked: withCloak, bare, db, invis: Math.max(0, 1 - withCloak / bare), pattern: state.metrics?.pattern };
+    hud(`A/B: σ ${bare.toFixed(1)}λ → ${withCloak.toFixed(1)}λ = ${db.toFixed(1)} dB`, db < -3 ? 'info' : 'err');
+    renderPanel();
+  } finally {
+    state.measuring = Math.max(0, state.measuring - 1);
+  }
 }
 
 async function runSteady() {
@@ -1730,19 +1738,24 @@ async function runSteady() {
   const total = Math.max(periods * stepsPerPeriod, cross);
   const chunk = Math.max(1, Math.min(total, Math.round(stepsPerPeriod / 2)));
   state.busy = true;
+  state.measuring++;
   worker.postMessage({ type: 'reset' });
   const t0 = performance.now();
   let prog = null;
-  for (let done = 0; done < total; done += chunk) {
-    const wait = waitFor('frame');
-    worker.postMessage({ type: 'run', steps: chunk, display: { kind: 'absE2', comp: 'Ez' } });
-    await wait;
-    const frac = Math.min(1, done / total);
-    if (!prog) { prog = document.createElement('div'); prog.className = 'hudItem info'; $('#hud').appendChild(prog); }
-    prog.textContent = `Symulacja: ${(frac * 100).toFixed(0)}% (krok ${done}/${total}, ${((performance.now() - t0) / 1000).toFixed(1)} s)`;
+  try {
+    for (let done = 0; done < total; done += chunk) {
+      const wait = waitFor('frame');
+      worker.postMessage({ type: 'run', steps: chunk, display: { kind: 'absE2', comp: 'Ez' } });
+      await wait;
+      const frac = Math.min(1, done / total);
+      if (!prog) { prog = document.createElement('div'); prog.className = 'hudItem info'; $('#hud').appendChild(prog); }
+      prog.textContent = `Symulacja: ${(frac * 100).toFixed(0)}% (krok ${done}/${total}, ${((performance.now() - t0) / 1000).toFixed(1)} s)`;
+    }
+  } finally {
+    if (prog) prog.remove();
+    state.measuring = Math.max(0, state.measuring - 1);
+    state.busy = false;
   }
-  if (prog) prog.remove();
-  state.busy = false;
   refreshScreens();
   worker.postMessage({ type: 'heat' });
   await refreshProbes();
