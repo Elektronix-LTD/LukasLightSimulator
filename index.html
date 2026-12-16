@@ -3,16 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lukas Light Simulator (1.1) — FDTD / Maxwell</title>
+<title>Lukas Light Simulator — FDTD / Maxwell</title>
+<link rel="icon" type="image/svg+xml" href="assets/icon.svg">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
     <div class="brand">
-      <span class="logo">◈</span>
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="30" height="30" role="img">
+          <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M1.6 12.4 q1.7 -1.7 3.4 0 t3.4 0 t3.4 0"/>
+            <path d="M1.6 15.6 q1.47 -1.7 2.93 0 t2.93 0 t2.93 0"/>
+            <path d="M1.6 18.8 q1.22 -1.7 2.43 0 t2.43 0 t2.43 0"/>
+          </g>
+          <path d="M15.2 6.2 L22.8 21.4 L7.6 21.4 Z" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <g fill="none" stroke-width="1.6" stroke-linecap="round">
+            <path d="M19.4 15.6 L29.2 8.4" stroke="#8f8bff"/>
+            <path d="M19.4 15.6 L29.4 15.6" stroke="#3ddc97"/>
+            <path d="M19.4 15.6 L29.2 22.2" stroke="#ff5d73"/>
+          </g>
+        </svg>
+      </span>
       <div>
-        <div class="title" id="appTitle">Lukas Light Simulator <span class="ver" id="appVer">(1.1)</span></div>
+        <div class="title" id="appTitle">Lukas Light Simulator</div>
         <div class="subtitle">pełne równania Maxwella · Yee FDTD · metamateriały i płaszcze</div>
         <button id="aboutLink" class="aboutLink" title="O programie">Symulator może zawierać błędy.</button>
       </div>
