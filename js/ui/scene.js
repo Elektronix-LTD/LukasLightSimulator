@@ -136,7 +136,9 @@ function observationScreen(s, x, H) {
 function chamber(s, xFrom) {
   const lam = s.lambda, H = s.domain.H, W = s.domain.W;
   const wt = L(2.0, lam);          // grube ściany: ~1.5% przecieku (cienka 0.7λ puszczała 8%)
-  const pad = 0;                    // ściany dosunięte do krawędzi domeny: komora szczelna
+  // ŚCIANY MUSZĄ BYĆ WEWNĄTRZ PUDEŁKA TF/SF (margines 2λ): inaczej korekcje
+  // TFSF wstrzykują pole w absorber i to ono „znika” nierówno (góra vs dół).
+  const pad = L(2.2, lam);
   // koniec WNĘTRZA komory: tak, by cała ściana zmieściła się w pudełku TF/SF (margines 2λ)
   const xEnd = W - L(2.1, lam) - wt;
   const xMid = (xFrom + xEnd) / 2, lenX = xEnd - xFrom;
