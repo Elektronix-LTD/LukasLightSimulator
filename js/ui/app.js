@@ -1847,6 +1847,20 @@ function helpHTML() {
     <li><b>PML:</b> impuls + sonda — brak powracającego echa (testy: −96 dB).</li>
     <li><b>Dyspersja:</b> złoto/srebro z ADE — sprawdź, że ε(λ) zmienia znak przy plazmonie.</li>
   </ul>
+  <div class="groupTitle" style="margin-top:12px">Dlaczego |E| i |E|² migają?</div>
+  <p class="hint">Bo fala monochromatyczna to <b>E(t) = A·cos(ωt)</b>, a moduł i kwadrat gubią znak:</p>
+  <table class="tests">
+    <tr><td>Ez</td><td>A·cos(ωt) — <b>ze znakiem</b>, wygląda jak fala (grzbiety/doliny)</td></tr>
+    <tr><td>|E|</td><td>A·|cos(ωt)| — przez zero <b>2× na okres</b>, jasność pulsuje 0 → A</td></tr>
+    <tr><td>|E|²</td><td>A²·cos²(ωt) = (A²/2)(1 + cos 2ωt) — pulsuje <b>2ω</b>, 0 → A²</td></tr>
+  </table>
+  <p class="hint" style="margin-top:8px">W fali biegnącej węzły się przesuwają, więc <b>całe pole mruga w rytmie 2ω</b> — także po prawej stronie, gdzie fala po prostu przechodzi. To nie odbicie i nie błąd solvera: to tożsamość trygonometryczna. W fali stojącej węzły stoją w miejscu, a pulsują tylko strzałki. <b>Ez</b> wygląda „spokojnie”, bo ma znak — |E| ten znak traci i dlatego widać tylko miganie.</p>
+  <p class="hint">Stały obraz dostajesz trzema drogami:</p>
+  <ul class="hint">
+    <li><b>|E|² natężenie (średnia po okresie)</b> — ⟨E²⟩ = A²/2, tętnienie 2.4% (tryb domyślny dla natężenia),</li>
+    <li><b>|E| (DFT, stan ustalony)</b> — amplituda fazora, zero migotania (ale potrzebuje ~1 okresu na ustalenie),</li>
+    <li><b>pauza</b> — zatrzymaj w wybranej fazie, jeśli chcesz oglądać chwilowe pole.</li>
+  </ul>
   <div class="groupTitle" style="margin-top:12px">Poza zakresem</div>
   <p class="hint">Efekty kwantowe (pojedyncze fotony, splątanie), OTW, emisja termiczna i fluktuacje próżni. Światło częściowo spójne: przybliżamy przez szerokopasmowy impuls + FFT lub uśrednianie realizacji.</p>`;
 }
