@@ -2058,6 +2058,38 @@ const ADS_TEXTS = {
 };
 for (const id of Object.keys(ADS_TEXTS)) Object.assign(DICT[id], ADS_TEXTS[id]);
 
+const RGBMODE_TEXTS = {
+  "en": {
+    "kolor (RGB, suma λ) (dodatkowa wizualizacja koloru)": "colour (RGB, λ sum) (additional colour visualisation)",
+    "RGB (percepcja)": "RGB (perception)"
+  },
+  "es": {
+    "kolor (RGB, suma λ) (dodatkowa wizualizacja koloru)": "color (RGB, suma λ) (visualización adicional del color)",
+    "RGB (percepcja)": "RGB (percepción)"
+  },
+  "ro": {
+    "kolor (RGB, suma λ) (dodatkowa wizualizacja koloru)": "culoare (RGB, suma λ) (vizualizare suplimentară a culorii)",
+    "RGB (percepcja)": "RGB (percepție)"
+  },
+  "ru": {
+    "kolor (RGB, suma λ) (dodatkowa wizualizacja koloru)": "цвет (RGB, сумма λ) (дополнительная визуализация цвета)",
+    "RGB (percepcja)": "RGB (восприятие)"
+  },
+  "fr": {
+    "kolor (RGB, suma λ) (dodatkowa wizualizacja koloru)": "couleur (RGB, somme λ) (visualisation supplémentaire de la couleur)",
+    "RGB (percepcja)": "RGB (perception)"
+  },
+  "hi": {
+    "kolor (RGB, suma λ) (dodatkowa wizualizacja koloru)": "रंग (RGB, λ योग) (रंग की अतिरिक्त दृश्य प्रस्तुति)",
+    "RGB (percepcja)": "RGB (अनुभूति)"
+  },
+  "zh": {
+    "kolor (RGB, suma λ) (dodatkowa wizualizacja koloru)": "颜色（RGB，λ 总和）（额外的颜色可视化）",
+    "RGB (percepcja)": "RGB（感知）"
+  }
+};
+for (const id of Object.keys(RGBMODE_TEXTS)) Object.assign(DICT[id], RGBMODE_TEXTS[id]);
+
 const STORAGE = 'lls_lang';
 let current = 'pl';
 const SRC_TEXT = new WeakMap();   // textNode -> polski oryginał

@@ -24,13 +24,13 @@ export function cieXYZ(lamNm) {
 }
 
 /** XYZ -> liniowe sRGB (MacAdam / IEC 61966-2-1). */
-function xyzToLinearRGB([X, Y, Z]) {
+export function xyzToLinearRGB([X, Y, Z]) {
   let r = 3.2406 * X - 1.5372 * Y - 0.4986 * Z;
   let g = -0.9689 * X + 1.8758 * Y + 0.0415 * Z;
   let b = 0.0557 * X - 0.2040 * Y + 1.0570 * Z;
   return [r, g, b];
 }
-const srgbEncode = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(Math.max(v, 1e-8), 1 / 2.4) - 0.055);
+export const srgbEncode = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(Math.max(v, 1e-8), 1 / 2.4) - 0.055);
 
 /**
  * Kolor postrzegany dla monochromatycznej lambda [m].
@@ -40,6 +40,9 @@ const srgbEncode = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(Math.ma
 export function wavelengthToRGB(lamM, saturate = true) {
   const nm = lamM * 1e9;
   if (nm < 380 || nm > 780) return [0.55, 0.55, 0.58];
+  // Ogon czerwieni: aproksymacja CIE (Wyman) przy 700-780 nm daje ~0 i po
+  // nasyceniu "kolor" wychodzi zielony. Fizjologicznie to ciemna czerwień.
+  if (nm >= 690) return [1, 0, 0];
   const [X, Y, Z] = cieXYZ(nm);
   let [r, g, b] = xyzToLinearRGB([X, Y, Z]);
   const mx = Math.max(r, g, b, 1e-9);

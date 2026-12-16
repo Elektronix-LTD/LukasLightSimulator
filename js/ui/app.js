@@ -9,7 +9,7 @@ import { Chart, fft, setChartTheme } from '../render/chart.js';
 import { buildGridMaterialMap, buildMaterialPatch } from '../physics/grid.js';
 import { preflight, memory2D, recommendGrid } from '../physics/estimator.js';
 import { CODATA, freqFromLambda, photonEnergyEv, bandName, isVisible, formatLength } from '../core/constants.js';
-import { wavelengthToRGB, SOURCE_PRESETS, presetSpectrum } from '../core/spectrum.js';
+import { wavelengthToRGB, srgbEncode, SOURCE_PRESETS, presetSpectrum } from '../core/spectrum.js';
 import { MAT_BY_ID, MATERIALS, MATERIAL_OPACITY, MATERIAL_THERMAL, nk, polesOf } from '../materials/library.js';
 import { validateExpr, EXPR_EXAMPLES } from '../core/expr.js';
 import { POL_PRESETS, jonesFrom, stokes, ellipseFromStokes, poincarePoint } from '../physics/polarization.js';
@@ -92,6 +92,12 @@ function init() {
 
   $('#viewKind').onchange = (e) => {
     state.settings.viewKind = e.target.value;
+    if (e.target.value === 'multiRGB') {
+      drawLegend();
+      if (state.multi.rgb) renderMultiRGB();
+      else startColorMode();
+      return;
+    }
     const signed = ['Ez','Hx','Hy','Ex','Ey','Hz','phase','scattered'].includes(e.target.value);
     state.settings.colormap = signed ? 'darkdiv' : 'ember';
     $('#cmap').value = state.settings.colormap; field.setColormap(state.settings.colormap);
@@ -285,7 +291,7 @@ function setupWorker() {
         // zamiast pustej klatki t=0 albo starego obrazu
         const g2 = state.grid || {};
         const steps = Math.max(24, Math.round((2 * (g2.lambdaCells || 20)) / (g2.dt || 0.7)));
-        worker.postMessage({ type: 'run', steps, display: { kind: state.settings.viewKind, comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
+        worker.postMessage({ type: 'run', steps, display: { kind: displayKind(), comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
       }, 0);
     } else if (m.type === 'patched') {
       if (m.needFull) {
@@ -373,7 +379,8 @@ function rebuild() {
   state.rebuildPending = false;
   // Wynik "suma λ" jest przypięty do konkretnej siatki — po przebudowie jest nieaktualny.
   if (state.multi.sum) state.multi.sum = null;
-  if (state.settings.viewKind === 'multi') {
+  if (state.multi.rgb) state.multi.rgb = null;
+  if (state.settings.viewKind === 'multi' || state.settings.viewKind === 'multiRGB') {
     state.settings.viewKind = 'intensityAvg';
     const sel = $('#viewKind'); if (sel) sel.value = 'intensityAvg';
   }
@@ -540,7 +547,7 @@ function loop() {
   requestAnimationFrame(loop);
   if (state.playing && !state.busy) {
     state.busy = true;
-    worker.postMessage({ type: 'run', steps: Math.max(1, state.settings.speed), display: { kind: state.settings.viewKind, comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
+    worker.postMessage({ type: 'run', steps: Math.max(1, state.settings.speed), display: { kind: displayKind(), comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
   }
 }
 /** Wczytuje preset sceny po kluczu (menu folderu w pasku narzędzi). */
@@ -667,12 +674,19 @@ function stepOnce() {
   state.userActed = true;
   if (state.busy) return;
   state.busy = true;
-  worker.postMessage({ type: 'run', steps: state.settings.speed, display: { kind: state.settings.viewKind, comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
+  worker.postMessage({ type: 'run', steps: state.settings.speed, display: { kind: displayKind(), comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
 }
 function resetSim() { worker.postMessage({ type: 'reset' }); state.stats.steps = 0; showFrame(state.frame); }
 
 // ---------------------------------------------------------------- rysowanie pola
+/** Robotnik nie zna trybu RGB — w trakcie liczenia pokazujemy średnie |E|². */
+function displayKind() {
+  return state.settings.viewKind === 'multiRGB' ? 'intensityAvg' : state.settings.viewKind;
+}
+
 function showFrame(buf) {
+  // W trybie koloru obowiązuje kompozycja RGB, nie pojedyncza klatka.
+  if (state.settings.viewKind === 'multiRGB' && state.multi && state.multi.rgb) return;
   if (!state.grid) return;
   // Widok "suma λ": pokazujemy własny bufor (K przebiegów), nie klatkę workera.
   const useMulti = state.settings.viewKind === 'multi' && state.multi && state.multi.sum;
@@ -750,14 +764,30 @@ function autoRange(buf) {
 }
 
 function drawLegend() {
+  const k = state.settings.viewKind;
+  if (k === 'multiRGB') {
+    const plan = state.multi.plan || [];
+    const lamMin = plan.length ? plan[0].lam : 380e-9;
+    const lamMax = plan.length ? plan[plan.length - 1].lam : 780e-9;
+    const grad = [];
+    for (let i = 0; i <= 12; i++) {
+      const lam = lamMin + ((lamMax - lamMin) * i) / 12;
+      const [r, g, b] = wavelengthToRGB(lam);
+      grad.push(`rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)}) ${((i / 12) * 100).toFixed(1)}%`);
+    }
+    $('#legendBar').style.background = `linear-gradient(90deg, ${grad.join(',')})`;
+    $('#legendUnit').textContent = tr('RGB (percepcja)');
+    $('#legMin').textContent = (lamMin * 1e9).toFixed(0);
+    $('#legMax').textContent = (lamMax * 1e9).toFixed(0);
+    return;
+  }
   const lut = buildLUT(state.settings.colormap);
   const grad = [];
   for (let i = 0; i <= 10; i++) {
-    const k = Math.round((i / 10) * 255);
-    grad.push(`rgb(${lut[k * 4]},${lut[k * 4 + 1]},${lut[k * 4 + 2]}) ${i * 10}%`);
+    const kk = Math.round((i / 10) * 255);
+    grad.push(`rgb(${lut[kk * 4]},${lut[kk * 4 + 1]},${lut[kk * 4 + 2]}) ${i * 10}%`);
   }
   $('#legendBar').style.background = `linear-gradient(90deg, ${grad.join(',')})`;
-  const k = state.settings.viewKind;
   const unit = { scattered: 'pole rozproszone', Ez: 'V/m (norm.)', Hy: 'A/m (norm.)', absE: '|E|', absE2: '|E|² (chwilowe)', intensityAvg: '⟨|E|²⟩ (średnia)', multi: 'Σ w·⟨|E|²⟩ (suma λ)', eps: 'ε_r', mu: 'μ_r', energy: 'u (norm.)', S: '|S|' }[k] || '';
   $('#legendUnit').textContent = unit;
   $('#legMin').textContent = fmtNum(state.settings.vmin);
@@ -2239,10 +2269,45 @@ function requestDftMap() {
  * Zaletą jest pełna poprawność (materiały zależne od λ, płaszcze tensorowe),
  * kosztem K× czasu.
  */
+/** Start trybu koloru: czeka na wolny solver i uruchamia przebiegi λ. */
+async function startColorMode() {
+  if (state.multi.rgb) { renderMultiRGB(); return; }
+  if (state.multi.wantRGB) return;
+  state.multi.wantRGB = true;
+  hud('Tryb koloru (RGB): liczę K przebiegów λ (kilka minut; Stop przerywa).', 'info');
+  for (let i = 0; i < 50 && (state.busy || state.measuring); i++) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (state.multi.running) {
+    state.multi.wantRGB = false;
+    hud('Wielo-λ już trwa — kolor pojawi się po zakończeniu.', 'err');
+    return;
+  }
+  if (state.measuring) {
+    state.multi.wantRGB = false;
+    hud('Trwa pomiar — poczekaj i wybierz tryb koloru ponownie.', 'err');
+    return;
+  }
+  runMultiLambda();
+}
+
+function renderMultiRGB() {
+  const rgb = state.multi.rgb;
+  const g = state.grid;
+  if (rgb && g && rgb.nx === g.nx && rgb.ny === g.ny) {
+    field.renderRGB(rgb.bytes, rgb.nx, rgb.ny);
+    fitFieldCanvas();
+  }
+  drawLegend();
+}
+
 async function runMultiLambda() {
   if (state.busy || state.measuring || state.multi.running) return;
   const plan = buildMultiPlan();
   if (!plan.length) return;
+  const wantRGB = !!(state.multi.wantRGB || state.settings.viewKind === 'multiRGB');
+  state.multi.wantRGB = false;
+  state.rebuildPending = false;   // zaległa przebudowa nie może unieważnić wyniku
   const lam0 = state.scene.lambda;
   const W = state.scene.domain.W, H = state.scene.domain.H;
   state.multi.running = true; state.multi.done = 0;
@@ -2270,13 +2335,28 @@ async function runMultiLambda() {
     state.measuring--;
   }
   if (!maps.length) { hud('Wielo-λ: brak wyników.', 'err'); renderPanel(); return; }
+  state.rebuildPending = false;   // jw.: świeżo policzone mapy nie mogą zostać zaraz unieważnione
 
   const wsum = maps.reduce((s, m) => s + m.w, 0) || 1;
   const g = state.grid;             // siatka po powrocie do λ0
   const dx0 = g.dx;
-  const sum = new Float32Array(g.nx * g.ny);
+  const N = g.nx * g.ny;
+  const sum = new Float32Array(N);
+  // Kompozycja koloru (wizualizacja percepcyjna): każdą λ sprowadzamy do
+  // porównywalnej jasności (percentyl mapy), barwimy pełnym nasyceniem λ
+  // i sumujemy w liniowym RGB; na końcu jedna ekspozycja + sRGB.
+  const R = new Float32Array(N), G = new Float32Array(N), B = new Float32Array(N);
+  const toLin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
   for (const m of maps) {
     const ww = 0.5 * (m.w / wsum);  // 0.5: amplituda fazora -> średnie natężenie A²/2
+    // 99,5 percentyl amplitudy tej λ -> równe „jasności" kolorów w obrazie
+    const samp = [];
+    const st = Math.max(1, Math.floor(m.buf.length / 3000));
+    for (let q = 0; q < m.buf.length; q += st) samp.push(m.buf[q] * m.buf[q]);
+    samp.sort((a, b) => a - b);
+    const pA = samp.length ? samp[Math.floor(0.995 * (samp.length - 1))] : 0;
+    const inv = (m.w || 1) / Math.max(pA, 1e-12);
+    const [cr, cg, cb] = wavelengthToRGB(m.lam, true).map(toLin);
     for (let j = 0; j < g.ny; j++) {
       const fy = ((j + 0.5) * dx0) / m.dx - 0.5;
       const j0 = Math.max(0, Math.min(m.ny - 1, Math.floor(fy)));
@@ -2287,24 +2367,55 @@ async function runMultiLambda() {
         const i0 = Math.max(0, Math.min(m.nx - 1, Math.floor(fx)));
         const i1 = Math.min(m.nx - 1, i0 + 1);
         const tx = Math.max(0, Math.min(1, fx - i0));
-        const b = m.buf, N = m.nx;
-        const a0 = b[i0 + j0 * N], a1 = b[i1 + j0 * N], b0 = b[i0 + j1 * N], b1 = b[i1 + j1 * N];
+        const b = m.buf, N2 = m.nx;
+        const a0 = b[i0 + j0 * N2], a1 = b[i1 + j0 * N2], b0 = b[i0 + j1 * N2], b1 = b[i1 + j1 * N2];
         const A = (a0 * (1 - tx) + a1 * tx) * (1 - ty) + (b0 * (1 - tx) + b1 * tx) * ty;
-        sum[i + j * g.nx] += ww * A * A;
+        const A2 = A * A;
+        const idx = i + j * g.nx;
+        sum[idx] += ww * A2;
+        // pierwiastek: kompresja dynamiki, inaczej wiązki po pryzmacie
+        // (kilka % amplitudy źródła) były praktycznie czarne
+        const qq = Math.pow(Math.max(A2 * inv, 0), 0.5);
+        R[idx] += qq * cr; G[idx] += qq * cg; B[idx] += qq * cb;
       }
     }
   }
+
+  // Ekspozycja: percentyl 99,5 najjaśniejszego kanału (odporny na piki), potem sRGB.
+  const lum = [];
+  const lstep = Math.max(1, Math.floor(N / 4000));
+  for (let i = 0; i < N; i += lstep) lum.push(Math.max(R[i], G[i], B[i]));
+  lum.sort((a, b) => a - b);
+  const p995 = lum.length ? lum[Math.floor(0.995 * (lum.length - 1))] : 0;
+  const escale = 1 / Math.max(p995, 1e-12);
+  const bytes = new Uint8ClampedArray(N * 4);
+  // Lekkie podbicie cieni (gamma 0.6), inaczej wiązki po pryzmacie są zbyt ciemne
+  // względem bliskiego pola źródła i "tęcza" ginie na czarnym tle.
+  const tone = (v) => Math.pow(srgbEncode(v), 0.6);
+  for (let i = 0; i < N; i++) {
+    const r = tone(Math.min(1, Math.max(0, R[i] * escale)));
+    const gg = tone(Math.min(1, Math.max(0, G[i] * escale)));
+    const b = tone(Math.min(1, Math.max(0, B[i] * escale)));
+    bytes[i * 4] = r * 255; bytes[i * 4 + 1] = gg * 255; bytes[i * 4 + 2] = b * 255; bytes[i * 4 + 3] = 255;
+  }
+  const rgb = { bytes, nx: g.nx, ny: g.ny, lamMin: maps[0].lam, lamMax: maps[maps.length - 1].lam };
+
   state.multi = {
-    ...state.multi, maps, sum, elapsed: (performance.now() - t0) / 1000,
+    ...state.multi, maps, sum, rgb, elapsed: (performance.now() - t0) / 1000,
     plan: maps.map((m) => ({ lam: m.lam, w: m.w / wsum })),
   };
-  state.settings.viewKind = 'multi';
-  const sel = $('#viewKind'); if (sel) sel.value = 'multi';
+  state.settings.viewKind = wantRGB ? 'multiRGB' : 'multi';
+  const sel = $('#viewKind'); if (sel) sel.value = state.settings.viewKind;
   renderPanel();
-  showFrame(state.multi.sum);
   drawOverlay();
   const nm = (l) => (l * 1e9).toFixed(0);
-  hud(`Suma ${maps.length} λ: ${nm(maps[0].lam)}–${nm(maps[maps.length - 1].lam)} nm, ${state.multi.elapsed.toFixed(0)} s. Skala: średnia ważona ⟨|E|²⟩.`, 'info');
+  if (wantRGB) {
+    renderMultiRGB();
+    hud(`Kolor RGB: ${maps.length} λ (${nm(maps[0].lam)}–${nm(maps[maps.length - 1].lam)} nm), ${state.multi.elapsed.toFixed(0)} s. Wizualizacja percepcyjna (CIE/sRGB), nie pomiar widma. Wąska wiązka i większa domena = wyraźniejszy rozdział barw.`, 'info');
+  } else {
+    showFrame(state.multi.sum);
+    hud(`Suma ${maps.length} λ: ${nm(maps[0].lam)}–${nm(maps[maps.length - 1].lam)} nm, ${state.multi.elapsed.toFixed(0)} s. Skala: średnia ważona ⟨|E|²⟩.`, 'info');
+  }
 }
 
 function stopMultiLambda() {

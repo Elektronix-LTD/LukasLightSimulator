@@ -29,12 +29,14 @@ export class FieldView {
     in vec2 uv; out vec4 outColor;
     uniform sampler2D field;
     uniform sampler2D lut;
+    uniform sampler2D img;
     uniform vec2 res;
     uniform float vmin, vmax;
-    uniform int mode;      // 0 liniowo, 1 log10, 2 dB
+    uniform int mode;      // 0 liniowo, 1 log10, 2 dB, 3 RGB
     uniform float gamma;
     uniform vec3 bg;
     void main(){
+      if (mode == 3) { outColor = vec4(texture(img, uv).rgb, 1.0); return; }
       ivec2 ij = ivec2(uv * res);
       ij = clamp(ij, ivec2(0), ivec2(res) - 1);
       float v = texelFetch(field, ij, 0).r;
@@ -75,16 +77,25 @@ export class FieldView {
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       this.u = {
         field: gl.getUniformLocation(prog, 'field'), lut: gl.getUniformLocation(prog, 'lut'),
+        img: gl.getUniformLocation(prog, 'img'),
         res: gl.getUniformLocation(prog, 'res'), vmin: gl.getUniformLocation(prog, 'vmin'),
         vmax: gl.getUniformLocation(prog, 'vmax'), mode: gl.getUniformLocation(prog, 'mode'),
         gamma: gl.getUniformLocation(prog, 'gamma'), bg: gl.getUniformLocation(prog, 'bg'),
       };
       this.tex = gl.createTexture();
+      this.imgTex = gl.createTexture();
       this.lutTex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, this.lutTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.lut);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -142,6 +153,33 @@ export class FieldView {
       return;
     }
     this.renderCPU({ vmin, vmax, mode, gamma });
+  }
+
+  /** Gotowy obraz RGBA (Uint8, nx*ny*4) — tryb koloru widmowego. */
+  renderRGB(bytes, nx, ny) {
+    this.canvas.width = nx; this.canvas.height = ny;
+    if (this.useGL && this.gl && this.imgTex) {
+      const gl = this.gl;
+      gl.viewport(0, 0, nx, ny);
+      gl.useProgram(this.prog);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, nx, ny, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      gl.uniform1i(this.u.img, 2);
+      gl.uniform1i(this.u.mode, 3);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return;
+    }
+    if (this.fallback) {
+      const fctx = this.fallback.getContext('2d');
+      const img = fctx.createImageData(nx, ny);
+      img.data.set(bytes);
+      fctx.putImageData(img, 0, 0);
+      const g = this.canvas.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.clearRect(0, 0, nx, ny);
+      g.drawImage(this.fallback, 0, 0, nx, ny);
+    }
   }
 
   /** Fallback: Canvas2D, pętla po pikselach (dla siatek ≤ 512² jest akceptowalna). */
