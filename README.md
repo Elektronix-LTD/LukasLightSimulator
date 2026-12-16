@@ -3,7 +3,7 @@
 **Symulator fal elektromagnetycznych w 2D — pełne równania Maxwella, metoda FDTD (siatka Yee).**
 Wersja w aplikacji: patrz nagłówek (numer podnosi się przy każdej zmianie).
 
-Autor: **Łukasz Wyporek** · kontakt: **lukas.home.page@gmail.com**
+Autor: **Łukasz Wyporek** · kontakt: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com)
 
 To nie jest „ray tracing" ani animacja tęczy. Liczone są równania Maxwella w dziedzinie czasu:
 propagacja, odbicie, załamanie, dyfrakcja, interferencja, rezonanse, dyspersja materiałowa
@@ -33,7 +33,8 @@ i optyka transformacyjna (płaszcze). Kolor na ekranie to prawdziwe pole E/M, ni
 14. [Wydajność](#wydajnosc)
 15. [Struktura projektu](#struktura-projektu)
 16. [Poza zakresem](#poza-zakresem)
-17. [Licencja](#licencja)
+17. [Autor i kontakt](#autor-i-kontakt)
+18. [Licencja](#licencja)
 
 ---
 
@@ -304,7 +305,16 @@ policzyć, i mówi, czego nie policzy.
 
 ---
 
+## Autor i kontakt
+
+- **Autor:** Łukasz Wyporek
+- **E-mail:** [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com)
+- **Zgłoszenia błędów i poprawki:** bardzo mile widziane — napisz na powyższy adres albo otwórz PullRequest w publicznym repozytorium.
+- **Zastrzeżenie:** projekt hobbystyczny; kod udostępniany w dobrej wierze, bez gwarancji poprawności fizycznej ani numerycznej.
+
+---
+
 ## Licencja
 
 MIT. Kod można używać, zmieniać i rozpowszechniać; nie ma gwarancji poprawności.
-Jeśli znajdziesz błąd — napisz na **lukas.home.page@gmail.com** albo otwórz PullRequest.
+Jeśli znajdziesz błąd — napisz na [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) albo otwórz PullRequest.
