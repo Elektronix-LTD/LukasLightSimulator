@@ -349,11 +349,11 @@ function rebuild() {
   return done;
 }
 
-// ---------------------------------------------------------------- łatka materiału (przeciąganie)
-// Pełna mapa 520x320 kosztuje ~3 s, więc przy przeciąganiu przeliczamy TYLKO
-// prostokąt obejmujący stary i nowy obrys obiektu i wstrzykujemy go do
-// działającego solvera — bez resetu pól (fala od razu widzi nowe położenie).
-let patchTimer = null;
+// ---------------------------------------------------------------- łatka materiału (po upuszczeniu)
+// Pełna mapa 520x320 kosztuje ~3 s, więc po upuszczeniu obiektu przeliczamy TYLKO
+// prostokąt obejmujący stary i nowy obrys i wstrzykujemy go do działającego
+// solvera — bez resetu pól. Podczas samego przeciągania NIE ruszamy solvera
+// (kilkadziesiąt zmian ε w trakcie ruchu fali dawało artefakty graficzne).
 
 /** Czy obiekt wymaga pełnego rebuild? (ADE trzyma listy komórek, szyki mają własne kopie) */
 function needsFullRebuild(o) {
@@ -399,19 +399,6 @@ function pushMaterialPatch(o, o0) {
     patch.absCells.buffer, patch.absSigma.buffer];
   worker.postMessage({ type: 'patchMats', patch }, transfer);
   return true;
-}
-
-/** Wygładzenie: łatka co ~140 ms w trakcie przeciągania (nie na każdą zmianę piksela). */
-function queueMaterialPatch() {
-  if (patchTimer) return;
-  patchTimer = setTimeout(() => {
-    patchTimer = null;
-    const dr = state.drag;
-    if (!dr) return;
-    const o = state.scene.byId(dr.id);
-    if (!o) return;
-    pushMaterialPatch(o, { x: dr.o0.x, y: dr.o0.y, w: dr.o0.w, h: dr.o0.h });
-  }, 140);
 }
 
 // ---------------------------------------------------------------- pętla
@@ -687,9 +674,22 @@ function drawObject(o, sel) {
     ctx.restore();
   }
   traceShape();        // po restore sciezka jest pusta/od kresek — odtworz obrys
-  ctx.strokeStyle = sel ? '#4cc9f0' : hexA(mat.color || '#8899aa', 0.95);
-  ctx.lineWidth = sel ? 2 : 1.2;
-  ctx.stroke();
+  // Podczas przeciągania obrys jest kreskowany: materia jeszcze NIE jest
+  // zmieniona w solverze (zmiana następuje po upuszczeniu), więc obiekt jest
+  // "duchem" w nowym miejscu, a fala wciąż widzi go tam, gdzie był.
+  const dragging = state.drag && state.drag.id === o.id;
+  if (dragging) {
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = 'rgba(76,201,240,0.9)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    ctx.strokeStyle = sel ? '#4cc9f0' : hexA(mat.color || '#8899aa', 0.95);
+    ctx.lineWidth = sel ? 2 : 1.2;
+    ctx.stroke();
+  }
 
   const b = bounds(o);
   const [x0, y0] = w2s(b.minx, b.maxy), [x1, y1] = w2s(b.maxx, b.miny);
@@ -953,7 +953,8 @@ function setupMouse() {
         applyResize(o, state.drag, wx, wy, e.shiftKey);
       }
       drawOverlay();
-      queueMaterialPatch();   // materiał idzie do solvera na żywo (bez resetu pól)
+      // UWAGA: solver dostaje nową geometrię dopiero na mouseup (jedna zmiana),
+      // bo kilkadziesiąt zmian ε w trakcie ruchu fali powodowało artefakty.
       return;
     }
     // hover: etykieta wymiaru > uchwyt > obiekt > tło
@@ -983,12 +984,12 @@ function setupMouse() {
       const dr = state.drag;
       state.drag = null;
       ov.style.cursor = 'default';
-      if (patchTimer) { clearTimeout(patchTimer); patchTimer = null; }
       const o = state.scene.byId(dr.id);
-      // Ostatnia łatka z pozycją końcową. Gdy obiekt ma ADE/szyk — pełny rebuild
-      // (uczciwie: pola startują od zera, bo lista komórek dyspersji się zmienia).
+      // JEDNA zmiana geometrii — dopiero po upuszczeniu (bez resetu pól).
+      // Gdy obiekt ma ADE/szyk — pełny rebuild (lista komórek dyspersji się zmienia).
       const ok = o && pushMaterialPatch(o, { x: dr.o0.x, y: dr.o0.y, w: dr.o0.w, h: dr.o0.h });
       if (!ok) rebuild();
+      else drawOverlay();
     }
     pan = null;
   });

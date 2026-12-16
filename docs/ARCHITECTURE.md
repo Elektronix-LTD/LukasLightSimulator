@@ -119,22 +119,28 @@ przeciek. Poziomy czasu dobrane numerycznie (`tests/debug-tfsf-sweep.js`):
   \(\varepsilon=\varepsilon_h\,\hat n\hat n^T+\varepsilon_a(I-\hat n\hat n^T)\).
   Bez tego schodkowanie daje fałszywe rozproszenie.
 
-### 3a. Zmiana geometrii na żywo (przeciąganie obiektów)
+### 3a. Zmiana geometrii po upuszczeniu obiektu
 
 Pełna mapa 520×320 z 16 próbkami kosztuje ~3 s (miliony testów `contains`), więc
-przy przeciąganiu nie da się jej przeliczać. `buildMaterialPatch()` (`js/physics/grid.js`)
-prelicza **tylko prostokąt** obejmujący stary i nowy obrys obiektu (margines 2 komórki)
-i liczy wszystko identycznie jak pełna mapa (subpiksel, gradient, tensory, ramp σ),
-a `FDTD2D.patchMaterials()` wstawia wynik do **działającego** solvera:
+po upuszczeniu obiektu przeliczamy **tylko prostokąt** obejmujący stary i nowy
+obrys (`buildMaterialPatch()`, margines 2 komórki) — identycznie jak pełna mapa
+(subpiksel, gradient, tensory, ramp σ) — a `FDTD2D.patchMaterials()` wstawia
+wynik do **działającego** solvera:
 
-- pola **nie są zerowane** — fala od razu napotyka przesłonę w nowym miejscu
+- pola **nie są zerowane** — fala napotyka przesłonę w nowym miejscu
   (`t` i licznik kroków pozostają nietknięte),
 - absorbery: komórki w łatce są usuwane z listy i dodawane na nowo z rampą σ,
 - obiekty dyspersyjne (ADE) i szyki metaatomów wymagają pełnej przebudowy
   (listy komórek P/J są rzadkie i nie da się ich „przesunąć" bez resetu pamięci
   polaryzacji) — UI robi to po puszczeniu i mówi o tym w HUD,
-- wydajność: łatka 4–5 tys. komórek to ~50–80 ms (prefiltr AABB obiektów),
-  więc aktualizacja idzie co ~140 ms, a nie na każdy piksel.
+- wydajność: łatka 4–5 tys. komórek to ~50–80 ms (prefiltr AABB obiektów).
+
+**Podczas samego przeciągania solver NIE jest ruszany.** Wcześniejsza wersja
+wysyłała łatkę co ~140 ms i przy ruchu fali oznaczało to kilkadziesiąt nagłych
+zmian ε w tym samym miejscu — widać było artefakty (skoki pola, „rozjechane”
+obrazy). Teraz obowiązuje jedna zmiana po `mouseup`; w trakcie przeciągania
+obrys obiektu jest rysowany **kreskowany** (duch), co pokazuje, że materia
+jeszcze nie jest zmieniona.
 
 ### 3b. Światło wielobarwne
 
