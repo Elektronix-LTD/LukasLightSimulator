@@ -204,7 +204,9 @@ function setupLangMenu() {
   for (const it of menu.querySelectorAll('.langItem')) {
     it.onclick = (e) => {
       e.stopPropagation();
-      setLang(it.dataset.lang, { onChange: () => { renderPanel(); drawOverlay(); } });
+      setLang(it.dataset.lang, { onChange: () => { renderPanel(); drawOverlay();
+        // jeśli pomoc jest otwarta, przeładuj README w nowym języku
+        if (document.querySelector('#modalBody .md')) openHelp(); } });
       mark();
       menu.classList.add('hidden');
     };
@@ -2315,21 +2317,43 @@ function aboutHTML() {
   </div>`;
 }
 
-// ---------------------------------------------------------------- pomoc (README.md)
-let helpCache = null;
+// ---------------------------------------------------------------- pomoc (README w wielu językach)
+const HELP_FILES = {
+  pl: 'README.pl.md', en: 'README.md', es: 'README.es.md',
+  ro: 'README.ro.md', fr: 'README.fr.md', hi: 'README.hi.md', zh: 'README.zh.md',
+};
+const helpCache = new Map();   // file -> treść
 
-/** Wczytuje README.md (raz, z cache) i renderuje je w oknie pomocy. */
+/** Wczytuje README w języku interfejsu (fallback: EN, potem PL). */
 async function openHelp() {
-  showModal('<div class="hint">Wczytuję README.md…</div>');
+  const lng = curLang();
+  const primary = HELP_FILES[lng] || HELP_FILES.en;
+  const chain = [primary, HELP_FILES.en, HELP_FILES.pl].filter((f, i, a) => f && a.indexOf(f) === i);
+  showModal('<div class="hint">Loading documentation…</div>');
+  let src = null, used = null, lastErr = null;
+  for (const file of chain) {
+    try {
+      if (!helpCache.has(file)) {
+        const res = await fetch(file, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        helpCache.set(file, await res.text());
+      }
+      src = helpCache.get(file);
+      used = file;
+      break;
+    } catch (e) { lastErr = e; }
+  }
+  if (!src) {
+    showModal(`<h3>Help unavailable</h3>
+      <p class="hint">Could not load documentation (${String(lastErr?.message || lastErr)}).
+      Open the app via HTTP, e.g. <code>python -m http.server 8123</code>.</p>
+      <p class="hint">Shortcuts: <b>V</b> select, <b>H</b> pan, <b>space</b> start/pause,
+      <b>.</b> step, <b>R</b> reset, <b>A</b> add object, <b>P</b> probe, <b>L</b> screen, <b>F1</b> help.</p>`);
+    return;
+  }
   try {
-    if (!helpCache) {
-      const res = await fetch('README.md', { cache: 'no-cache' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      helpCache = await res.text();
-    }
-    const { html } = renderMarkdown(helpCache);
-    showModal(html);   // README ma własny spis treści z kotwicami
-    // kotwice spisu treści przewijają treść wewnątrz modala
+    const { html } = renderMarkdown(src);
+    showModal(html);
     for (const a of $$('#modalBody a[href^="#"]')) {
       a.onclick = (e) => {
         e.preventDefault();
@@ -2337,14 +2361,10 @@ async function openHelp() {
         if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
       };
     }
+    void used;
   } catch (err) {
-    showModal(`<h3>Pomoc niedostępna</h3>
-      <p class="hint">Nie udało się wczytać <b>README.md</b> (${String(err.message || err)}).
-      Otwórz aplikację przez serwer HTTP, np. <code>python -m http.server 8123</code>,
-      a nie bezpośrednio z pliku.</p>
-      <p class="hint">Skróty: <b>V</b> zaznaczanie, <b>H</b> widok, <b>spacja</b> start/pauza,
-      <b>.</b> krok, <b>R</b> reset, <b>A</b> dodaj obiekt, <b>P</b> sonda, <b>L</b> ekran,
-      <b>F1</b> pomoc.</p>`);
+    showModal(`<h3>Help unavailable</h3>
+      <p class="hint">Markdown rendering failed: ${String(err.message || err)}.</p>`);
   }
 }
 

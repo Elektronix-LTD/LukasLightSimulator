@@ -15,14 +15,16 @@ const esc = (s) => String(s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
 
+const SUP = { '⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9' };
 const SLUG_MAP = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z', Ą: 'a', Ć: 'c', Ę: 'e', Ł: 'l', Ń: 'n', Ó: 'o', Ś: 's', Ź: 'z', Ż: 'z' };
 
-function slugify(text) {
+export function slugify(text) {
   return String(text)
     .toLowerCase()
     .replace(/<[^>]+>/g, '')
     .replace(/[ąćęłńóśźż]/g, (c) => SLUG_MAP[c] || c)
-    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]/g, (c) => SUP[c] || c)
+    .replace(/[^\p{L}\p{N}\p{M}\s-]/gu, '')
     .trim()
     .replace(/\s+/g, '-');
 }

@@ -217,7 +217,7 @@ błąd fazy ~0.8%, przy 12 — ~2.3%, przy 8 — ~5%.
 
 ## 6. Interfejs
 
-Okno pomocy (`?` / F1) renderuje **README.md** wbudowanym rendererem Markdown
+Okno pomocy (`?` / F1) renderuje **README w języku interfejsu** (README.md = EN, README.pl.md, README.es.md, README.ro.md, README.fr.md, README.hi.md, README.zh.md) wbudowanym rendererem Markdown
 (`js/ui/markdown.js`: nagłówki, tabele, listy, cytaty, bloki kodu, linki i kotwice;
 bez zewnętrznych bibliotek). Dlatego README jest jednocześnie dokumentacją repo
 i treścią pomocy w aplikacji — jedno źródło prawdy.

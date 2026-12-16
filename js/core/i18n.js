@@ -403,8 +403,23 @@ const SRC_TEXT = new WeakMap();   // textNode -> polski oryginał
 const SRC_ATTR = new WeakMap();   // element -> { attr: polski oryginał }
 
 export function lang() { return current; }
+/** Język przeglądarki (navigator.languages), mapowany na wspierane; domyślnie angielski. */
+export function detectLang() {
+  const list = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
+  for (const tag of list) {
+    const base = String(tag).toLowerCase().split('-')[0];
+    if (LANGS.some((l) => l.id === base)) return base;
+  }
+  return 'en';
+}
+
+/** Wybór użytkownika (localStorage) albo język przeglądarki; domyślnie EN. */
 export function savedLang() {
-  try { const v = localStorage.getItem(STORAGE); return LANGS.some((l) => l.id === v) ? v : 'pl'; } catch { return 'pl'; }
+  try {
+    const v = localStorage.getItem(STORAGE);
+    if (v && LANGS.some((l) => l.id === v)) return v;
+  } catch { /* tryb prywatny */ }
+  return detectLang();
 }
 
 export function tr(text) {
