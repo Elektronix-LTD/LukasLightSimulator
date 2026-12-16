@@ -47,6 +47,26 @@ export function buildGridMaterialMap(scene, nx, ny, opts = {}) {
 
   const exprs = objects.map((o) => prepareMaterial(o, lam));
 
+  // Indeks przestrzenny obiektów. Bez tego pełna mapa robiła
+  // O(komórki × próbki × obiekty): kryształ fotoniczny (81 prętów, 600k
+  // komórek) budował się ~48 s, zanim cokolwiek się pokazało.
+  const boxes = objects.map((o) => bounds(o));
+  const CS = 16;   // komórek na kubełek indeksu
+  const gx = Math.max(1, Math.ceil(nx / CS));
+  const gy = Math.max(1, Math.ceil(ny / CS));
+  const buckets = Array.from({ length: gx * gy }, () => []);
+  for (let k = 0; k < objects.length; k++) {
+    if (objects[k].__tensor) continue;   // tensory mają osobną ścieżkę
+    const bb = boxes[k];
+    const bx0 = Math.max(0, Math.floor(bb.minx / (CS * dx)));
+    const bx1 = Math.min(gx - 1, Math.floor(bb.maxx / (CS * dx)));
+    const by0 = Math.max(0, Math.floor(bb.miny / (CS * dy)));
+    const by1 = Math.min(gy - 1, Math.floor(bb.maxy / (CS * dy)));
+    for (let by = by0; by <= by1; by++) {
+      for (let bx = bx0; bx <= bx1; bx++) buckets[by * gx + bx].push(k);
+    }
+  }
+
   // ---- próbkowanie komórek ------------------------------------------------
   const epsA = new Float32Array(n), epsH = new Float32Array(n);
   const muA = new Float32Array(n), muH = new Float32Array(n);
@@ -74,9 +94,13 @@ export function buildGridMaterialMap(scene, nx, ny, opts = {}) {
           const x = xc + ((sx + 0.5) / NS - 0.5) * dx;
           const y = yc + ((sy + 0.5) / NS - 0.5) * dy;
           let e = bgEps, m = bgMu, oi = -1;
-          for (let k = 0; k < objects.length; k++) {
-            const o = objects[k];
-            if (o.__tensor) continue;
+          const bx = Math.min(gx - 1, Math.max(0, Math.floor(x / (CS * dx))));
+          const by = Math.min(gy - 1, Math.max(0, Math.floor(y / (CS * dy))));
+          const list = buckets[by * gx + bx];
+          for (let q = 0; q < list.length; q++) {
+            const k = list[q];
+            const o = objects[k], bb = boxes[k];
+            if (x < bb.minx || x > bb.maxx || y < bb.miny || y > bb.maxy) continue;
             if (contains(o, x, y)) { const r = evalObject(o, exprs[k], x, y, lam); e = r.eps; m = r.mu; oi = k; }
           }
           sumE += e; sumiE += 1 / (Math.abs(e) > 1e-12 ? e : 1e-12);

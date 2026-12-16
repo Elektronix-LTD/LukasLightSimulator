@@ -341,6 +341,11 @@ function resolveWaiters(type, msg) {
 }
 
 // ---------------------------------------------------------------- budowa sceny
+// Bezpiecznik pamięci: wysokie n (np. Si, n≈3.5) w dużych domenach potrafiło
+// zrobić siatkę 2000×1200 i zamrozić kartę przy budowie mapy materiałów.
+const MAX_GRID_CELLS = 600_000;
+const MIN_CPL = 6;   // nie schodzimy poniżej tylu komórek/λ w materiale
+
 function computeGrid() {
   const s = state.scene;
   const lam = s.lambda;
@@ -360,11 +365,30 @@ function computeGrid() {
     }
   }
   nMax = Math.min(4, Math.max(1, nMax));
-  const dx = lam / (state.settings.cellsPerLambda * nMax);
-  const nx = Math.max(32, Math.round(s.domain.W / dx));
-  const ny = Math.max(32, Math.round(s.domain.H / dx));
+  let cplEff = state.settings.cellsPerLambda;
+  let dx = lam / (cplEff * nMax);
+  let nx = Math.max(32, Math.round(s.domain.W / dx));
+  let ny = Math.max(32, Math.round(s.domain.H / dx));
+  let reduced = false;
+  if (nx * ny > MAX_GRID_CELLS) {
+    // najpierw łagodnie: zmniejsz rozdzielczość, ale nie poniżej MIN_CPL
+    const scale = Math.sqrt((nx * ny) / MAX_GRID_CELLS);
+    cplEff = Math.max(MIN_CPL, cplEff / scale);
+    dx = lam / (cplEff * nMax);
+    nx = Math.max(32, Math.round(s.domain.W / dx));
+    ny = Math.max(32, Math.round(s.domain.H / dx));
+    reduced = true;
+  }
+  if (nx * ny > MAX_GRID_CELLS) {
+    // twardy limit pamięci (np. absurdalnie mała λ) — dalej zwiększamy dx
+    dx *= Math.sqrt((nx * ny) / MAX_GRID_CELLS);
+    nx = Math.max(32, Math.round(s.domain.W / dx));
+    ny = Math.max(32, Math.round(s.domain.H / dx));
+    cplEff = lam / (dx * nMax);
+    reduced = true;
+  }
   s.domain.W = nx * dx; s.domain.H = ny * dx;
-  return { nx, ny, dx, lambda: lam, lambdaCells: lam / dx, fNorm: dx / lam, nMax, cellsPerLambda: lam / dx };
+  return { nx, ny, dx, lambda: lam, lambdaCells: lam / dx, fNorm: dx / lam, nMax, cellsPerLambda: lam / dx, cplEff, reduced };
 }
 
 /** Przebudowa zlecona w trakcie klatki/przebudowy nie może zginąć (stara λ wracała). */
@@ -1571,8 +1595,6 @@ function addByKind(kind) {
 }
 
 // ---------------------------------------------------------------- λ
-const MAX_GRID_CELLS = 2_000_000;   // ochrona przed λ→0 i siatką gigantem (zamarznięta karta)
-
 function scheduleLambda() {
   clearTimeout(state.lambdaTimer);
   state.lambdaTimer = setTimeout(setLambda, 350);
@@ -1588,7 +1610,7 @@ function setLambda() {
   state.scene.lambda = lam;
   // przeskaluj obiekty proporcjonalnie? NIE — obiekty są fizyczne. Tylko domena.
   const g = computeGrid();
-  if (g.nx * g.ny > MAX_GRID_CELLS) {
+  if (g.nx * g.ny > MAX_GRID_CELLS || g.cplEff < MIN_CPL - 1e-6) {
     state.scene.lambda = prevLam;
     state.scene.domain.W = prevDom.W;
     state.scene.domain.H = prevDom.H;
