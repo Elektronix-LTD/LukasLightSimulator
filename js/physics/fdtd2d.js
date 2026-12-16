@@ -131,18 +131,28 @@ export class FDTD2D {
    * a amplituda maleje wykładniczo. Fizycznie nierealizowalne (magnetyczne
    * przewodnictwo), realizowalne numerycznie — to ta sama idea co PML.
    */
-  setAbsorber(cells, sigma) {
+  setAbsorber(cells, sigma, sigmaCells) {
     this.absCells = cells && cells.length ? cells : null;
-    const a = (1 - 0.5 * sigma * this.dt) / (1 + 0.5 * sigma * this.dt);
-    this.absA = Math.max(0, Math.min(1, a));
+    if (!this.absCells) return;
+    const dt = this.dt;
+    if (sigmaCells && sigmaCells.length === cells.length) {
+      this.absA = new Float32Array(cells.length);
+      for (let k = 0; k < cells.length; k++) {
+        const a = (1 - 0.5 * sigmaCells[k] * dt) / (1 + 0.5 * sigmaCells[k] * dt);
+        this.absA[k] = Math.max(0, Math.min(1, a));
+      }
+    } else {
+      const a = (1 - 0.5 * sigma * dt) / (1 + 0.5 * sigma * dt);
+      this.absA = Math.max(0, Math.min(1, a));
+    }
   }
 
   _applyAbsorber() {
     if (!this.absCells) return;
-    const a = this.absA, c = this.absCells;
+    const c = this.absCells, perCell = typeof this.absA !== 'number';
     const tm = this.pol === 'TMz';
     for (let k = 0; k < c.length; k++) {
-      const p = c[k];
+      const p = c[k], a = perCell ? this.absA[k] : this.absA;
       if (tm) { this.ez[p] *= a; this.hx[p] *= a; this.hy[p] *= a; }
       else { this.hz[p] *= a; this.ex[p] *= a; this.ey[p] *= a; }
     }

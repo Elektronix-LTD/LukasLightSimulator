@@ -185,6 +185,31 @@ export function buildGridMaterialMap(scene, nx, ny, opts = {}) {
     if (k2 >= 0 && exprs[k2] && exprs[k2].idealAbs) absList.push(p2);
   }
   const absCells = Int32Array.from(absList);
+  // σ per komórka: RAMP od powierzchni w głąb (m=2). Bez rampу σ skokowe odbija
+  // 26% przy σdt=0.42; z rampem schodzi poniżej 1% (ta sama idea co profil PML).
+  const absSigmaCells = new Float32Array(absCells.length);
+  {
+    const sigMax = (opts.absSigmaScale ?? 1) * 12 / (lam / dx);
+    const mExp = 2;
+    for (let a = 0; a < absCells.length; a++) {
+      const p2 = absCells[a], k2 = matOf[p2];
+      const o = objects[k2];
+      const i = p2 % nx, j = (p2 / nx) | 0;
+      const xc = (i + 0.5) * dx, yc = (j + 0.5) * dx;
+      const [lx, ly] = toLocal(o, xc, yc);
+      let depth, ramp;
+      if (o.type === 'circle' || o.type === 'ellipse') {
+        const rr = Math.hypot(lx / Math.max(o.w / 2, 1e-12), ly / Math.max(o.h / 2, 1e-12));
+        depth = (1 - rr) * Math.min(o.w, o.h) / 2;
+        ramp = Math.min(o.w, o.h) * 0.35;
+      } else {
+        depth = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+        ramp = Math.min(o.w, o.h) * 0.35;
+      }
+      const t = Math.max(0, Math.min(1, depth / Math.max(ramp, 1e-12)));
+      absSigmaCells[a] = sigMax * Math.pow(t, mExp);
+    }
+  }
 
   const dispGroups = [];
   // JEDNOSTKI: biblioteka podaje ω w rad/s, solver pracuje w jednostkach dx/c.
@@ -208,7 +233,7 @@ export function buildGridMaterialMap(scene, nx, ny, opts = {}) {
   return {
     ieXX, ieXY, ieYY, ieZZ, imXX, imXY, imYY, imZZ,
     epsA, epsH, muA, muH, cov, matOf,
-    dispGroups, absCells, absSigma: 12 / (lam / dx),
+    dispGroups, absCells, absSigma: (opts.absSigmaScale ?? 1) * 12 / (lam / dx), absSigmaCells,
     meta: { nx, ny, dx, dy, lambda: lam, lambdaCells: lam / dx, fNorm: dx / lam, cellsPerLambda: (lam / dx) },
     objects, exprs,
   };

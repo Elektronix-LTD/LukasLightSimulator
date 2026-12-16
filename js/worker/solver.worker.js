@@ -39,7 +39,7 @@ self.onmessage = (e) => {
         solver.ieXX.set(mats.ieXX); solver.ieXY.set(mats.ieXY); solver.ieYY.set(mats.ieYY); solver.ieZZ.set(mats.ieZZ);
         solver.imXX.set(mats.imXX); solver.imXY.set(mats.imXY); solver.imYY.set(mats.imYY); solver.imZZ.set(mats.imZZ);
         if (dispGroups && dispGroups.length) solver.buildDispersion(dispGroups);
-        if (mats.absCells && mats.absCells.length) solver.setAbsorber(mats.absCells, mats.absSigma);
+        if (mats.absCells && mats.absCells.length) solver.setAbsorber(mats.absCells, mats.absSigma, mats.absSigmaCells);
         if (dfts && dfts.length) solver.heatPeriod = Math.max(8, Math.round(1 / (dfts[0].f * solver.dt)));
         for (const s of sources || []) solver.addSource(makeSource(s));
         for (const p of probes || []) solver.addProbe({ ix: p.ix, iy: p.iy, comp: p.comp, name: p.name });

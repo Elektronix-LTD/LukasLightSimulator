@@ -125,7 +125,7 @@ export const MATERIALS = [
   },
   {
     id: 'perfect_absorber', name: 'Ekran całkowicie pochłaniający (nieistniejący w rzeczywistości)',
-    category: 'absorbenty', model: { type: 'idealAbsorber' },
+    category: 'absorbenty', model: { type: 'idealAbsorber', sigmaScale: 1 },
     color: '#000000', notes:
       'IDEAŁ, nie materiał: σ_e = σ_m (przewodnictwo elektryczne i "magnetyczne" dobrane tak, że impedancja pozostaje Z=1). Dlatego nie odbija NIC przy dowolnej grubości i pochłania wszystko. W rzeczywistości nie istnieje, bo magnetyczne przewodnictwo wymaga monopoli magnetycznych; PML w symulatorze to ta sama idea. Używaj jako granicy "idealna ściana".',
   },
