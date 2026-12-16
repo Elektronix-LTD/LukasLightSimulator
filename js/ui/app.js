@@ -40,7 +40,7 @@ const state = {
     cellsPerLambda: 20, pml: 12, precision: 'f32', useDispersion: true,
     colormap: 'darkdiv', scaleMode: 'lin', viewKind: 'Ez', speed: 1,
     dftComp: 'Ez', autoRange: true, vmin: -1, vmax: 1,
-    spectral: false, spectralN: 5, spectralSpread: 0.12, specKey: 'sun',
+    spectral: false, spectralN: 6, spectralSpread: 0.12, specKey: 'sun',
   },
   probeData: null,
   heat: null,
@@ -49,6 +49,7 @@ const state = {
   frameCount: 0,
   metrics: null,
   abResult: null,
+  multi: { sum: null, maps: [], plan: [], running: false, done: 0, elapsed: 0 },
   keys: new Set(),
   dimHits: [],      // klikalne etykiety wymiarów (px ekranu)
   hoverDim: null,
@@ -184,6 +185,8 @@ function setupWorker() {
         hud('Przesunięty materiał jest dyspersyjny (ADE) — potrzebna pełna przebudowa; pola startują od zera.', 'info');
         rebuild();
       }
+    } else if (m.type === 'mapDft') {
+      resolveWaiters('mapDft', m);
     } else if (m.type === 'metrics') {
       resolveWaiters('metrics', m);
     } else if (m.type === 'heat') {
@@ -252,6 +255,12 @@ function computeGrid() {
 
 function rebuild() {
   if (state.busy) return Promise.resolve();
+  // Wynik "suma λ" jest przypięty do konkretnej siatki — po przebudowie jest nieaktualny.
+  if (state.multi.sum) state.multi.sum = null;
+  if (state.settings.viewKind === 'multi') {
+    state.settings.viewKind = 'intensityAvg';
+    const sel = $('#viewKind'); if (sel) sel.value = 'intensityAvg';
+  }
   const g = computeGrid();
   state.grid = g;
   $('#roCells').textContent = g.lambdaCells.toFixed(1);
@@ -304,40 +313,11 @@ function rebuild() {
   }
 
   const probes = state.scene.probes.map((p) => ({ ix: p.x / g.dx, iy: p.y / g.dx, comp: p.comp || 'Ez', name: p.name }));
-  const viewKind = state.settings.viewKind;
   const comp = state.scene.pol === 'TMz' ? 'Ez' : 'Hz';
-  let dfts = [{ comp, f: g.fNorm }];
-  if (state.settings.spectral && state.scene.sources.some((s2) => s2.type === 'tfsf' || s2.boxWorld)) {
-    const K = Math.max(3, Math.min(9, state.settings.spectralN | 0));
-    const lam0 = state.scene.lambda;
-    const lo = lam0 * (1 - state.settings.spectralSpread), hi = lam0 * (1 + state.settings.spectralSpread);
-    const spec = presetSpectrum(state.settings.specKey) || presetSpectrum('sun');
-    const picked = [];   // {lam, w}
-    if (spec.kind === 'mono') {
-      picked.push({ lam: spec.lambda, w: 1 });
-    } else if (spec.kind === 'lines') {
-      for (const L of spec.lines) if (L.lam >= lo && L.lam <= hi) picked.push({ lam: L.lam, w: L.w });
-      picked.sort((a, b) => b.w - a.w);
-      picked.length = Math.min(picked.length, K);
-    }
-    if (picked.length === 0) {   // mono/lines bez trafienia -> widmo ciagle
-      // widmo ciagle: K probek w oknie, waga = gestosc widmowa
-      picked.length = 0;
-      const dens = (lam) => {
-        let w = 0;
-        for (const sm of spec.samples(400)) if (Math.abs(sm.lam - lam) < (hi - lo) / 24) w = Math.max(w, sm.w);
-        return w;
-      };
-      for (let k = 0; k < K; k++) {
-        const lam = lo + ((hi - lo) * k) / (K - 1);
-        picked.push({ lam, w: Math.max(dens(lam), 1e-3) });
-      }
-    }
-    const wmax = Math.max(...picked.map((x) => x.w), 1e-12);
-    for (const x of picked) x.w /= wmax;
-    state.spectralPlan = picked;
-    dfts = picked.map((x, k) => ({ comp, f: g.dx / x.lam, w: x.w, label: 'l' + (k + 1) }));
-  }
+  // Jedna λ na przebieg. Wielo-λ realizujemy jako K OSOBNYCH przebiegów
+  // (patrz runMultiLambda) — akumulacja K częstotliwości w jednym przebiegu
+  // źródła jednotonowego była błędna (przeciek DFT 38% między binami).
+  const dfts = [{ comp, f: g.fNorm }];
   // NTFF potrzebuje obu składowych H (dla TMz) / E (dla TEz) — dodajemy gdy jest fala płaska
   const hasTFSF = state.scene.sources.some((s2) => s2.type === 'tfsf' || s2.boxWorld);
   if (hasTFSF) {
@@ -518,16 +498,20 @@ function resetSim() { worker.postMessage({ type: 'reset' }); state.stats.steps =
 
 // ---------------------------------------------------------------- rysowanie pola
 function showFrame(buf) {
-  if (!buf || !state.grid) return;
-  state.frame = buf;
+  if (!state.grid) return;
+  // Widok "suma λ": pokazujemy własny bufor (K przebiegów), nie klatkę workera.
+  const useMulti = state.settings.viewKind === 'multi' && state.multi && state.multi.sum;
+  const data = useMulti ? state.multi.sum : buf;
+  if (!data) return;
+  state.frame = data;
   state.frameCount = (state.frameCount || 0) + 1;
   const g = state.grid;
   if (glc.width !== g.nx || glc.height !== g.ny) {
     glc.width = g.nx; glc.height = g.ny;
     if (field.useGL) field.gl.viewport(0, 0, g.nx, g.ny);
   }
-  field.upload(buf, g.nx, g.ny);
-  if (state.settings.autoRange) autoRange(buf);
+  field.upload(data, g.nx, g.ny);
+  if (state.settings.autoRange) autoRange(data);
   field.render({
     vmin: state.settings.vmin, vmax: state.settings.vmax,
     mode: state.settings.scaleMode === 'db' ? 2 : 0,
@@ -581,7 +565,7 @@ function drawLegend() {
   }
   $('#legendBar').style.background = `linear-gradient(90deg, ${grad.join(',')})`;
   const k = state.settings.viewKind;
-  const unit = { scattered: 'pole rozproszone', Ez: 'V/m (norm.)', Hy: 'A/m (norm.)', absE: '|E|', absE2: '|E|² (chwilowe)', intensityAvg: '⟨|E|²⟩ (średnia)', eps: 'ε_r', mu: 'μ_r', energy: 'u (norm.)', S: '|S|' }[k] || '';
+  const unit = { scattered: 'pole rozproszone', Ez: 'V/m (norm.)', Hy: 'A/m (norm.)', absE: '|E|', absE2: '|E|² (chwilowe)', intensityAvg: '⟨|E|²⟩ (średnia)', multi: 'Σ w·⟨|E|²⟩ (suma λ)', eps: 'ε_r', mu: 'μ_r', energy: 'u (norm.)', S: '|S|' }[k] || '';
   $('#legendUnit').textContent = unit;
   $('#legMin').textContent = fmtNum(state.settings.vmin);
   $('#legMax').textContent = fmtNum(state.settings.vmax);
@@ -1373,7 +1357,9 @@ function scenePanelHTML() {
 function sourcePanelHTML() {
   const s = state.scene;
   const src = s.sources[0] || {};
-  const preset = Object.entries(SOURCE_PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
+  const preset = Object.entries(SOURCE_PRESETS)
+    .map(([k, p]) => `<option value="${k}" ${state.settings.specKey === k ? 'selected' : ''}>${p.label}</option>`)
+    .join('');
   return `
   <div class="group"><div class="groupTitle">Źródło (pierwsze)</div>
     ${rowHTML('typ', `<select id="srcType"><option value="tfsf" ${src.type === 'tfsf' ? 'selected' : ''}>fala płaska (TF/SF)</option><option value="beam" ${src.type === 'beam' ? 'selected' : ''}>wiązka gaussowska</option></select>`)}
@@ -1388,12 +1374,14 @@ function sourcePanelHTML() {
     <div id="specInfo" class="hint"></div>
     <div class="row"><button class="btn" data-act="applySpecLambda">Ustaw λ = pik tego presetu</button></div>
   </div>
-  <div class="group"><div class="groupTitle">Widmo (wiele fal naraz)</div>
-    ${rowHTML('tryb widmowy', `<input id="spectralOn" type="checkbox" ${state.settings.spectral ? 'checked' : ''} style="flex:0">`)}
-    ${rowHTML('liczba fal', `<input id="spectralN" type="number" min="3" max="9" step="2" value="${state.settings.spectralN}">`)}
-    ${rowHTML('rozpiętosc', `<input id="spectralSpread" type="number" min="0.02" max="0.4" step="0.02" value="${state.settings.spectralSpread}">`)}
-    <div class="hint">Solver akumuluje DFT na K czestotliwosciach jednoczesnie; w widoku „suma widm” sklada je <b>niespojnie</b> (suma |E|^2). Wybor presetu widmowego ustawia, KTORE lambda i z jaka waga wchodza.</div>
-    ${(state.spectralPlan && state.settings.spectral) ? `<div class="hint mono">λ/λ0 i wagi: ${state.spectralPlan.map((x) => `${(x.lam / state.scene.lambda).toFixed(2)}·${x.w.toFixed(2)}`).join(', ')}</div>` : ''}
+  <div class="group"><div class="groupTitle">Światło wielobarwne (K przebiegów)</div>
+    <div class="hint">Każda λ liczona <b>osobno</b> (K niezależnych symulacji FDTD), potem <b>niespójna</b> suma natężeń Σ w·⟨|E|²⟩. Poprawne także dla materiałów zależnych od λ (złoto, płaszcze tensorowe) — kosztem K× czasu.</div>
+    ${rowHTML('liczba λ', `<input id="multiN" type="number" min="1" max="10" step="1" value="${state.settings.spectralN}">`)}
+    <div class="hint mono">${buildMultiPlan().map((x) => `${(x.lam * 1e9).toFixed(0)} nm · w=${x.w.toFixed(2)}`).join('  |  ')}</div>
+    <div class="row"><button class="btn" data-act="runMulti">Policz sumę λ (${buildMultiPlan().length} przebiegów)</button></div>
+    ${state.multi.running ? `<div class="row"><button class="btn warn" data-act="stopMulti">Stop</button></div>
+      <div class="hint">trwa: ${state.multi.done} z ${buildMultiPlan().length}…</div>` : ''}
+    ${state.multi.sum ? `<div class="hint">Ostatnia suma: ${state.multi.plan.length} λ, ${state.multi.elapsed.toFixed(0)} s (widok „suma λ”).</div>` : ''}
   </div>
   <div class="group"><div class="groupTitle">Polaryzacja (analitycznie)</div>
     <div class="polbox">
@@ -1594,9 +1582,8 @@ function bindPanel() {
     }
     rebuild();
   });
-  on('spectralOn', 'change', (e) => { state.settings.spectral = e.target.checked; rebuild(); });
-  on('spectralN', 'change', (e) => { state.settings.spectralN = +e.target.value; rebuild(); });
-  on('spectralSpread', 'change', (e) => { state.settings.spectralSpread = +e.target.value; rebuild(); });
+  // wielobarwne: liczba λ nie wymaga przebudowy (plan liczymy przy starcie)
+  on('multiN', 'change', (e) => { state.settings.spectralN = Math.max(1, Math.min(10, +e.target.value)); renderPanel(); });
   on('heatT', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.thermal = { ...(o.thermal || {}), t: Math.max(1e-9, +e.target.value * 1e-6) }; renderPanel(); } });
   on('polAngle', 'input', (e) => { const v = document.getElementById('polAngleV'); if (v) v.textContent = e.target.value; drawPoincare(); });
   on('polChi', 'input', (e) => { const v = document.getElementById('polChiV'); if (v) v.textContent = e.target.value; drawPoincare(); });
@@ -1646,6 +1633,8 @@ function bindPanel() {
       else if (a === 'cloakWarn') { const o = state.scene.byId(state.selection); if (o?.cloak) showModal(cloakWarnings(o.cloak, state.scene.lambda).map((w) => `<div class="hint">• ${w}</div>`).join('')); }
       else if (a === 'runMetrics') runMetrics();
       else if (a === 'refreshProbes') refreshProbes();
+      else if (a === 'runMulti') { runMultiLambda(); }
+      else if (a === 'stopMulti') { stopMultiLambda(); }
       else if (a === 'applySpecLambda') {
         const key = document.getElementById('specPreset')?.value;
         const sp = presetSpectrum(key);
@@ -1854,6 +1843,126 @@ async function runSteady() {
   refreshScreens();
   worker.postMessage({ type: 'heat' });
   await refreshProbes();
+}
+
+// ---------------------------------------------------------------- światło wielobarwne (K przebiegów)
+/**
+ * Plan λ z presetu widmowego: mono -> 1 λ, linie -> K najsilniejszych linii,
+ * widmo ciągłe -> K próbek w zakresie (widzialne przycinamy do 380–780 nm),
+ * waga = gęstość widmowa (uśredniona w oknie).
+ */
+function buildMultiPlan() {
+  const K = Math.max(1, Math.min(10, state.settings.spectralN | 0));
+  const spec = presetSpectrum(state.settings.specKey) || presetSpectrum('sun');
+  if (spec.kind === 'mono') return [{ lam: spec.lambda, w: 1 }];
+  if (spec.kind === 'lines') {
+    const lines = [...spec.lines].sort((a, b) => b.w - a.w).slice(0, K);
+    const wmax = Math.max(...lines.map((l) => l.w), 1e-12);
+    return lines.map((l) => ({ lam: l.lam, w: l.w / wmax }));
+  }
+  const s = spec.samples(600).filter((x) => x.w > 0);
+  const vis = s.filter((x) => x.lam >= 380e-9 && x.lam <= 780e-9);
+  const pool = vis.length >= 20 ? vis : s;
+  const lo = pool[0].lam, hi = pool[pool.length - 1].lam;
+  const out = [];
+  const hw = Math.max((hi - lo) / (2 * K), 1e-12);
+  for (let k = 0; k < K; k++) {
+    const lam = K === 1 ? 0.5 * (lo + hi) : lo + ((hi - lo) * k) / (K - 1);
+    let sum = 0, cnt = 0;
+    for (const x of pool) if (Math.abs(x.lam - lam) <= hw) { sum += x.w; cnt++; }
+    out.push({ lam, w: cnt ? sum / cnt : 1e-6 });
+  }
+  const wmax = Math.max(...out.map((x) => x.w), 1e-12);
+  for (const x of out) x.w /= wmax;   // wagi względne (1 = najjaśniejsza λ)
+  return out;
+}
+
+function requestDftMap() {
+  return new Promise((res) => {
+    // timeout: gdyby wiadomość zginęła, bieg wielo-λ nie może wisieć w nieskończoność
+    const timer = setTimeout(() => res(null), 10000);
+    waiters.push({ type: 'mapDft', res: (m) => { clearTimeout(timer); res(m); } });
+    worker.postMessage({ type: 'mapDft', kind: 'dftAmp', comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' });
+  });
+}
+
+/**
+ * Wielo-λ jako K OSOBNYCH przebiegów FDTD:
+ *   dla każdej λ: przebuduj siatkę (dx = λ/N) → stan ustalony → mapa amplitudy DFT
+ *   potem: Σ w_k·⟨|E_k|²⟩ (niespójnie, bo różne λ nie interferują w świetle termicznym)
+ * Zaletą jest pełna poprawność (materiały zależne od λ, płaszcze tensorowe),
+ * kosztem K× czasu.
+ */
+async function runMultiLambda() {
+  if (state.busy || state.measuring || state.multi.running) return;
+  const plan = buildMultiPlan();
+  if (!plan.length) return;
+  const lam0 = state.scene.lambda;
+  const W = state.scene.domain.W, H = state.scene.domain.H;
+  state.multi.running = true; state.multi.done = 0;
+  state.measuring++;
+  state.playing = false; $('#btnPlay').textContent = '▶';
+  const maps = [];
+  const t0 = performance.now();
+  try {
+    for (let k = 0; k < plan.length && state.multi.running; k++) {
+      const { lam, w } = plan[k];
+      hud(`Wielo-λ ${k + 1}/${plan.length}: λ = ${(lam * 1e9).toFixed(0)} nm — przebudowa i stabilizacja…`, 'info');
+      state.scene.lambda = lam;
+      await rebuild();
+      await runSteady();
+      const m = await requestDftMap();
+      if (!m || !m.buf) break;
+      maps.push({ lam, w, nx: m.nx, ny: m.ny, dx: W / m.nx, dftCount: m.dftCount, buf: m.buf });
+      state.multi.done = k + 1;
+      hud(`Wielo-λ ${k + 1}/${plan.length} gotowe (λ = ${(lam * 1e9).toFixed(0)} nm).`, 'info');
+    }
+  } finally {
+    state.multi.running = false;
+    state.scene.lambda = lam0;      // wracamy do λ sceny
+    await rebuild();
+    state.measuring--;
+  }
+  if (!maps.length) { hud('Wielo-λ: brak wyników.', 'err'); renderPanel(); return; }
+
+  const wsum = maps.reduce((s, m) => s + m.w, 0) || 1;
+  const g = state.grid;             // siatka po powrocie do λ0
+  const dx0 = g.dx;
+  const sum = new Float32Array(g.nx * g.ny);
+  for (const m of maps) {
+    const ww = 0.5 * (m.w / wsum);  // 0.5: amplituda fazora -> średnie natężenie A²/2
+    for (let j = 0; j < g.ny; j++) {
+      const fy = ((j + 0.5) * dx0) / m.dx - 0.5;
+      const j0 = Math.max(0, Math.min(m.ny - 1, Math.floor(fy)));
+      const j1 = Math.min(m.ny - 1, j0 + 1);
+      const ty = Math.max(0, Math.min(1, fy - j0));
+      for (let i = 0; i < g.nx; i++) {
+        const fx = ((i + 0.5) * dx0) / m.dx - 0.5;
+        const i0 = Math.max(0, Math.min(m.nx - 1, Math.floor(fx)));
+        const i1 = Math.min(m.nx - 1, i0 + 1);
+        const tx = Math.max(0, Math.min(1, fx - i0));
+        const b = m.buf, N = m.nx;
+        const a0 = b[i0 + j0 * N], a1 = b[i1 + j0 * N], b0 = b[i0 + j1 * N], b1 = b[i1 + j1 * N];
+        const A = (a0 * (1 - tx) + a1 * tx) * (1 - ty) + (b0 * (1 - tx) + b1 * tx) * ty;
+        sum[i + j * g.nx] += ww * A * A;
+      }
+    }
+  }
+  state.multi = {
+    ...state.multi, maps, sum, elapsed: (performance.now() - t0) / 1000,
+    plan: maps.map((m) => ({ lam: m.lam, w: m.w / wsum })),
+  };
+  state.settings.viewKind = 'multi';
+  const sel = $('#viewKind'); if (sel) sel.value = 'multi';
+  renderPanel();
+  showFrame(state.multi.sum);
+  drawOverlay();
+  const nm = (l) => (l * 1e9).toFixed(0);
+  hud(`Suma ${maps.length} λ: ${nm(maps[0].lam)}–${nm(maps[maps.length - 1].lam)} nm, ${state.multi.elapsed.toFixed(0)} s. Skala: średnia ważona ⟨|E|²⟩.`, 'info');
+}
+
+function stopMultiLambda() {
+  if (state.multi.running) { state.multi.running = false; hud('Wielo-λ: przerwano po zakończeniu bieżącej λ.', 'err'); }
 }
 
 async function refreshProbes() {

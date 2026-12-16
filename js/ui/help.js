@@ -248,7 +248,7 @@ export const HELP = {
   viewKind: {
     title: 'Co pokazujemy',
     what: 'Kolor na ekranie to wybrana wielkość fizyczna, nie „efekt graficzny”. Ez = pole elektryczne (znak!), |E| = moduł (gubi znak, więc pulsuje 0→A z 2ω), |E|² natężenie = średnia po okresie (stabilna jasność), |E|² chwilowe = surowe E² (miga z 2ω), ε = mapa materiału, faza = gdzie fala jest w cyklu, „pole rozproszone” = co zrobił obiekt (bez fali padającej).',
-    examples: [['Ez', 'widzisz grzbiety i doliny fali (czerwone/niebieskie), bez migotania'], ['|E|', 'moduł: jasność pulsuje 0→A dwa razy na okres (|cos|)'], ['|E|² natężenie', 'jasność — do cieni i interferencji, bez migotania'], ['|E|² chwilowe', 'surowe E²: oscyluje z 2ω, w całej domenie (to fizyka, nie błąd)'], ['ε', 'kontrola geometrii materiałów'], ['pole rozproszone', 'czy ekran odbija — bez fali padającej']],
+    examples: [['Ez', 'widzisz grzbiety i doliny fali (czerwone/niebieskie), bez migotania'], ['|E|', 'moduł: jasność pulsuje 0→A dwa razy na okres (|cos|)'], ['|E|² natężenie', 'jasność — do cieni i interferencji, bez migotania'], ['|E|² chwilowe', 'surowe E²: oscyluje z 2ω, w całej domenie (to fizyka, nie błąd)'], ['suma λ', 'K osobnych przebiegów: Σ w·⟨|E|²⟩ (światło wielobarwne)'], ['ε', 'kontrola geometrii materiałów'], ['pole rozproszone', 'czy ekran odbija — bez fali padającej']],
     effect: 'Zmienia tylko wizualizację. Migotanie |E| i |E|² wynika z tego, że |cos| i cos² przechodzą przez zero 2× na okres — tak samo po prawej stronie, gdzie fala tylko przechodzi. Stały obraz: „|E|² natężenie”, „|E| (DFT)” lub pauza.',
   },
   cmap: {

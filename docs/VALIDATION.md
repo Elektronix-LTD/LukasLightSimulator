@@ -177,6 +177,35 @@ Test: `node tests/debug-intensity.js` (PASS: średnia stabilna, chwilowe miga).
 
 ---
 
+## 8c. Światło wielobarwne (do 10 λ)
+
+**Metoda: K osobnych przebiegów.** Dla każdej λ solver liczy własną siatkę
+(`dx = λ/N`), własny stan ustalony i mapę amplitudy DFT; na końcu sumujemy
+**niespójnie**:
+
+$$\langle I\rangle = \sum_k w_k\,\langle |E_k|^2\rangle,\qquad \sum_k w_k = 1$$
+
+(waga z presetu widmowego: gęstość widmowa / siła linii). To jest fizycznie
+właściwe dla światła termicznego (różne λ nie interferują), a każda λ zachowuje
+własne prążki i dyfrakcję. Zaleta: działa także tam, gdzie materiał zależy od λ
+(Au/Ag z ADE, płaszcze tensorowe budowane dla konkretnej λ). Koszt: **K× czas**.
+
+Zmierzone (preset Younga, 2 λ: 546 i 436 nm): 68 s (2× przebudowa siatki + 2×
+~1400 kroków stabilizacji). Dla 10 λ trzeba liczyć ~6 min — UI pokazuje progres
+i pozwala przerwać.
+
+**Czego NIE robimy:** akumulacji K częstotliwości w jednym przebiegu przy
+źródle jednotonowym. Zmierzone: przy takim podejściu sąsiednie biny DFT
+pokazują **38% amplitudy** (−8,4 dB) samego tonu — to przeciek z okna DFT,
+nie fizyka (`node tests/debug-spectral-leak.js`). Dlatego ten tryb usunięto
+z UI, zamiast publikować fałszywe „widmo".
+
+Alternatywa na przyszłość (szybsza, 1 przebieg): źródło **wielotonowe**
+(K sinusoid + okno Hanna) i DFT per ton. Wymaga przebudowy źródeł TF/SF
+(per-tonowa prędkość fazowa siatki) — nie jest zrobione.
+
+---
+
 ## 9. Czego NIE zwalidowano
 
 - 3D (niezaimplementowane),

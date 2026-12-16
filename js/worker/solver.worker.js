@@ -71,6 +71,14 @@ self.onmessage = (e) => {
         frameBuf = null;
         break;
       }
+      case 'mapDft': {
+        // pełna mapa amplitudy DFT (do sumowania wielu λ na main threadzie)
+        if (!solver) break;
+        const buf = new Float32Array(solver.n);
+        solver.computeDisplay(msg.kind || 'dftAmp', buf, { comp: msg.comp || (solver.pol === 'TMz' ? 'Ez' : 'Hz') });
+        self.postMessage({ type: 'mapDft', buf, nx: solver.nx, ny: solver.ny, dftCount: solver.dfts[0] ? solver.dfts[0].count : 0 }, [buf.buffer]);
+        break;
+      }
       case 'heat':
         if (solver) self.postMessage({ type: 'heat', h: solver.heat });
         break;

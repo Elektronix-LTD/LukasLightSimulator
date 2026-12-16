@@ -136,6 +136,18 @@ a `FDTD2D.patchMaterials()` wstawia wynik do **działającego** solvera:
 - wydajność: łatka 4–5 tys. komórek to ~50–80 ms (prefiltr AABB obiektów),
   więc aktualizacja idzie co ~140 ms, a nie na każdy piksel.
 
+### 3b. Światło wielobarwne
+
+Jedna λ na przebieg; wielo-λ to **K niezależnych symulacji** (`runMultiLambda`):
+dla każdej λ własna siatka (dx = λ/N), stan ustalony, mapa amplitudy DFT
+(`mapDft` z workera), a na końcu niespójna suma Σ w·⟨|E|²⟩ resamplowana
+bilinearnie na siatkę ostatniej λ (świat → komórki, bo każda λ ma inne dx).
+Wagi pochodzą z presetu widmowego (`buildMultiPlan`): linie widmowe → K
+najsilniejszych, widmo ciągłe → K próbek z gęstością widmową, mono → 1 λ.
+
+Wynik jest **statyczny** (widok „suma λ”): trzymamy bufor w `state.multi.sum`
+i renderujemy go zamiast klatek workera; każda przebudowa siatki go unieważnia.
+
 ---
 
 ## 4. Płaszcze i optyka transformacyjna
