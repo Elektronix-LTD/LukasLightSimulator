@@ -17,7 +17,7 @@ import { contains, bounds, equivalentRadius } from '../physics/geometry.js';
 import { initHelp } from './help.js';
 import { renderMarkdown } from './markdown.js';
 import { THEMES, THEME_ORDER, SKIN as _skin, applyTheme, savedTheme } from './themes.js';
-import { LANGS, lang as curLang, setLang, savedLang, startI18n } from '../core/i18n.js';
+import { LANGS, lang as curLang, setLang, savedLang, startI18n, tr } from '../core/i18n.js';
 import { APP_NAME, APP_VERSION, APP_TITLE } from '../core/version.js';
 import { makeCylinderCloak, makeCarpetCloak, cloakWarnings } from '../physics/transformoptics.js';
 
@@ -208,7 +208,7 @@ function setupLangMenu() {
   for (const it of menu.querySelectorAll('.langItem')) {
     it.onclick = (e) => {
       e.stopPropagation();
-      setLang(it.dataset.lang, { onChange: () => { renderPanel(); drawOverlay();
+      setLang(it.dataset.lang, { onChange: () => { renderPanel(); drawOverlay(); updateFpsBadge();
         // jeśli pomoc jest otwarta, przeładuj README w nowym języku
         if (document.querySelector('#modalBody .md')) openHelp(); } });
       mark();
@@ -260,7 +260,7 @@ function setupWorker() {
       if (now - state.stats.lastT > 500) {
         state.stats.fps = (state.stats.frames * 1000) / (now - state.stats.lastT);
         state.stats.frames = 0; state.stats.lastT = now;
-        $('#fpsBadge').textContent = `${(1000 * m.steps / Math.max(1e-3, m.ms)).toFixed(0)} kroków/s · ${state.stats.fps.toFixed(0)} FPS`;
+        $('#fpsBadge').textContent = `${(1000 * m.steps / Math.max(1e-3, m.ms)).toFixed(0)} ${tr('kroków/s')} · ${state.stats.fps.toFixed(0)} FPS`;
       }
       showFrame(m.buf);
       $('#roStep').textContent = m.step.toLocaleString();
@@ -800,7 +800,7 @@ function drawOverlay() {
     ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x - 2, y); ctx.moveTo(x + 2, y); ctx.lineTo(x + 9, y);
     ctx.moveTo(x, y - 9); ctx.lineTo(x, y - 2); ctx.moveTo(x, y + 2); ctx.lineTo(x, y + 9); ctx.stroke();
     ctx.fillStyle = SKIN.accent2; ctx.font = 'bold 10px ui-monospace';
-    ctx.fillText(p.name || 'sonda', x + 10, y - 6);
+    ctx.fillText(tr(p.name || 'sonda'), x + 10, y - 6);
   }
   drawScaleBar();
 }
@@ -893,13 +893,13 @@ function drawObject(o, sel) {
     const rh = dimChip(htxt, x1 + 14, (y0 + y1) / 2, 'left', state.hoverDim === `h:${o.id}`);
     state.dimHits.push({ id: o.id, axis: 'h', ...rh });
     ctx.fillStyle = fText(); ctx.font = '10px ui-monospace';
-    ctx.fillText(o.name || o.type, x0, y1 + 14);
+    ctx.fillText(tr(o.name || o.type), x0, y1 + 14);
   } else if (state.hover === o.id) {
     ctx.fillStyle = SKIN.accent; ctx.font = '10.5px ui-monospace';
     ctx.fillText(`${(o.w * 1e9).toFixed(0)} nm · ${(o.w / state.scene.lambda).toFixed(2)}λ`, x0, y0 - 6);
     ctx.fillText(`${(o.h * 1e9).toFixed(0)} nm · ${(o.h / state.scene.lambda).toFixed(2)}λ`, x1 + 5, (y0 + y1) / 2);
     ctx.fillStyle = SKIN.dim;
-    ctx.fillText(o.name || o.type, x0, y1 + 12);
+    ctx.fillText(tr(o.name || o.type), x0, y1 + 12);
   }
 }
 
@@ -2371,6 +2371,16 @@ function aboutHTML() {
     <p class="aboutText">Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.</p>
     <div class="aboutPatch">Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md</div>
   </div>`;
+}
+
+/** Odświeża badge tempa — natychmiast po zmianie języka (bez czekania na klatkę). */
+function updateFpsBadge() {
+  const badge = $('#fpsBadge');
+  if (!badge) return;
+  const rate = state.stats.rate;
+  const fps = state.stats.fps;
+  if (!(rate > 0)) return;   // brak danych: nie nadpisuj badge
+  badge.textContent = `${rate.toFixed(0)} ${tr('kroków/s')} · ${fps.toFixed(0)} FPS`;
 }
 
 // ---------------------------------------------------------------- pomoc (README w wielu językach)

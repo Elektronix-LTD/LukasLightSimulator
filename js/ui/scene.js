@@ -281,7 +281,7 @@ export const PRESETS = {
       s.objects[s.objects.length - 1].type = 'circle';
       s.add(makeCylinderCloak({ cx, cy, R1: L(1.8, lam), R2: L(5, lam) }));
       s.sources.push(planeWaveSource(s, { angle: 0 }));
-      s.probes.push({ x: L(22, lam), y: L(9, lam), comp: 'Ez', name: 'cień' });
+      s.addProbe({ x: L(22, lam), y: L(9, lam), comp: 'Ez', name: 'cień' });
       return s;
     },
   },
@@ -315,7 +315,7 @@ export const PRESETS = {
       const dAbs = 4 * lam;
       s.add({
         id: newId('abs'), type: 'rect', x: L(18, lam) - dAbs / 2, y: H / 2, w: dAbs, h: H, rot: 0, z: 0, d: 1,
-        name: 'absorb er 4λ', layer: 'obiekty',
+        name: 'absorber 4λ', layer: 'obiekty',
         material: { id: 'absorber_soft', dispersion: true, exprs: {} },
       });
       s.add({ id: newId('wall'), type: 'rect', x: L(20, lam), y: H / 2, w: L(6, lam), h: H, rot: 0, z: 0, d: 1,
