@@ -273,3 +273,13 @@ textarea.expr{width:100%;background:var(--input);border:1px solid var(--border);
 .emojiIcon{font-size:15px;line-height:1;display:inline-block;
   filter:grayscale(1) contrast(1.15) brightness(1.05);}
 #btnTheme:hover .emojiIcon{filter:grayscale(1) contrast(1.3) brightness(1.25)}
+
+/* ---- maskotka szaty "Dziecięca" (Dexter, ładowany z lukashp.pl) ---- */
+.themeMascot{position:absolute;right:150px;bottom:10px;width:112px;height:auto;display:none;
+  pointer-events:none;user-select:none;z-index:4;
+  filter:drop-shadow(0 6px 14px #0006) saturate(1.15)}
+html[data-theme="kids"] .themeMascot{display:block}
+@keyframes dexBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+html[data-theme="kids"] .themeMascot{animation:dexBob 3.2s ease-in-out infinite}
+@media (max-width:980px){.themeMascot{width:86px;right:146px}}
+@media (prefers-reduced-motion:reduce){html[data-theme="kids"] .themeMascot{animation:none}}
