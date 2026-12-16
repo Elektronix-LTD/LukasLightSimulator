@@ -135,6 +135,12 @@ wynik do **działającego** solvera:
   polaryzacji) — UI robi to po puszczeniu i mówi o tym w HUD,
 - wydajność: łatka 4–5 tys. komórek to ~50–80 ms (prefiltr AABB obiektów).
 
+Ta sama ścieżka (`commitGeometry` → `pushMaterialPatch`) obsługuje **każdą**
+zmianę rozmiaru istniejącego obiektu: przeciąganie uchwytów, edycję wymiaru
+z chipa na płótnie („660 nm · 1.20λ”) i pola szerokość/wysokość w panelu.
+Wcześniej chip i panel wołały `rebuild()`, czyli zerowały pola (t=0) — stąd
+wrażenie, że zmiana rozmiaru „nie działa” w trakcie symulacji.
+
 **Podczas samego przeciągania solver NIE jest ruszany.** Wcześniejsza wersja
 wysyłała łatkę co ~140 ms i przy ruchu fali oznaczało to kilkadziesiąt nagłych
 zmian ε w tym samym miejscu — widać było artefakty (skoki pola, „rozjechane”

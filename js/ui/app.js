@@ -755,6 +755,17 @@ function dimUnderPointer(sx, sy) {
 }
 
 /** Parsuje wpisany wymiar: "350", "350 nm", "1.2λ", "0.5 µm", "1e-6 m". Domyślnie nm. */
+/** Zmiana geometrii istniejącego obiektu BEZ resetu pól (łatka), z fallbackiem na rebuild. */
+function commitGeometry(o, apply) {
+  if (!o) return false;
+  const o0 = { x: o.x, y: o.y, w: o.w, h: o.h };
+  apply();
+  const ok = pushMaterialPatch(o, o0);
+  if (!ok) rebuild();
+  drawOverlay();
+  return ok;
+}
+
 function parseDim(str) {
   let s = String(str).trim().replace(',', '.');
   if (!s) return NaN;
@@ -790,8 +801,10 @@ function startDimEdit(hit) {
     if (apply) {
       const v = parseDim(inp.value);
       if (isFinite(v) && v > 0) {
-        if (hit.axis === 'w') o.w = v; else o.h = v;
-        rebuild();
+        // Bez resetu pól: rozmiar zmienia się w działającym solverze (jak przy
+        // przeciąganiu uchwytu). Wcześniej był tu rebuild(), który zerował t=0.
+        const ok = commitGeometry(o, () => { if (hit.axis === 'w') o.w = v; else o.h = v; });
+        if (ok) hud(`Wymiar zmieniony bez resetu pól (${(v * 1e9).toFixed(0)} nm).`, 'info');
       } else {
         hud(`Nie rozumiem wymiaru "${inp.value}" — użyj np. "350", "350 nm", "1.2λ".`, 'err');
       }
@@ -1657,8 +1670,8 @@ function bindPanel() {
   });
 
   on('objName', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.name = e.target.value; drawOverlay(); renderPanel(); } });
-  on('objW', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.w = +e.target.value * 1e-9; rebuild(); drawOverlay(); } });
-  on('objH', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.h = +e.target.value * 1e-9; rebuild(); drawOverlay(); } });
+  on('objW', 'change', (e) => { const o = s.byId(state.selection); if (o) commitGeometry(o, () => { o.w = +e.target.value * 1e-9; }); });
+  on('objH', 'change', (e) => { const o = s.byId(state.selection); if (o) commitGeometry(o, () => { o.h = +e.target.value * 1e-9; }); });
   on('objRot', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.rot = (+e.target.value * Math.PI) / 180; rebuild(); drawOverlay(); } });
   on('matSel', 'change', (e) => {
     const o = s.byId(state.selection);
