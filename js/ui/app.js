@@ -52,6 +52,7 @@ const state = {
   abResult: null,
   multi: { sum: null, maps: [], plan: [], running: false, done: 0, elapsed: 0 },
   keys: new Set(),
+  userActed: false,   // czy użytkownik już wcisnął Start/krok (blokuje autostart)
   dimHits: [],      // klikalne etykiety wymiarów (px ekranu)
   hoverDim: null,
   hoverHandle: null,
@@ -137,12 +138,26 @@ function init() {
   onResize();
   fitView();
   onResize();
-  rebuild();
+  const boot = rebuild();
   renderPanel();
   updateLambdaInfo();
   startPlayHint();
   requestAnimationFrame(loop);
   setInterval(() => { if (state.playing && !state.busy) refreshProbes(); }, 700);
+
+  // Autostart: po otwarciu strony symulacja od razu rusza (zachęta dla nowych).
+  // Czekamy na zakończenie 'build', żeby nie wysyłać kroków przed solverem.
+  boot.then(() => {
+    setTimeout(() => {
+      if (state.userActed || state.playing || state.busy || state.measuring) return;
+      state.playing = true;
+      $('#btnPlay').textContent = '❚❚';
+      $('#btnPlay').classList.remove('attention');   // nie pulsuj, skoro już działa
+      $('#btnPlay').title = 'Pauza (spacja)';
+      clearTimeout(playHintTimer);
+      hud('Symulacja startuje automatycznie — spacja zatrzymuje. Wczytaj inną scenę z ikony folderu.', 'info');
+    }, 350);
+  });
 }
 
 // ---------------------------------------------------------------- worker
@@ -458,6 +473,7 @@ function newSimulation() {
 }
 
 function togglePlay() {
+  state.userActed = true;
   state.playing = !state.playing;
   $('#btnPlay').textContent = state.playing ? '❚❚' : '▶';
 }
@@ -481,6 +497,7 @@ function stopPlayHint() {
   b.title = 'Start/Pauza (spacja)';
 }
 function stepOnce() {
+  state.userActed = true;
   if (state.busy) return;
   state.busy = true;
   worker.postMessage({ type: 'run', steps: state.settings.speed, display: { kind: state.settings.viewKind, comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });

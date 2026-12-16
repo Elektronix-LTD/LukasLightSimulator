@@ -63,9 +63,9 @@ python -m http.server 8123
 ```
 
 2. Otwórz `http://127.0.0.1:8123/index.html`.
-3. Wczytaj scenę: **ikona folderu** w lewym pasku (najedź, żeby rozwinąć listę) → np. *Doświadczenie Younga*.
-4. Naciśnij **Start** (spacja). Symulacja domyślnie idzie **1 krok na klatkę**; suwak prędkości przyspiesza.
-5. Gotowe scenariusze są w menu folderu; własne obiekty dodajesz **`+`** (skrót **A**).
+3. **Symulacja startuje sama** — od razu widać biegnącą falę (domyślnie scena „Doświadczenie Younga", 1 krok na klatkę). Spacja lub przycisk Start zatrzymuje/wznawia.
+4. Wczytaj inną scenę: **ikona folderu** w lewym pasku (najedź, żeby rozwinąć listę) → np. *Pryzmat* lub *Płaszcz Pendry'ego*.
+5. Własne obiekty dodajesz **`+`** (skrót **A**), a suwak prędkości przyspiesza symulację.
 
 ---
 
