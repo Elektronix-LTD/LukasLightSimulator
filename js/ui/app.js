@@ -1650,13 +1650,13 @@ function sourcePanelHTML() {
     <div class="row"><button class="btn" data-act="applySpecLambda">Ustaw λ = pik tego presetu</button></div>
   </div>
   <div class="group"><div class="groupTitle">Światło wielobarwne (K przebiegów)</div>
-    <div class="hint">Każda λ liczona <b>osobno</b> (K niezależnych symulacji FDTD), potem <b>niespójna</b> suma natężeń Σ w·⟨|E|²⟩. Poprawne także dla materiałów zależnych od λ (złoto, płaszcze tensorowe) — kosztem K× czasu.</div>
+    <div class="hint">${tr('Każda λ liczona osobno (K niezależnych symulacji FDTD), potem niespójna suma natężeń Σ w·⟨|E|²⟩. Poprawne także dla materiałów zależnych od λ (złoto, płaszcze tensorowe) — kosztem K× czasu.')}</div>
     ${rowHTML('liczba λ', `<input id="multiN" type="number" min="1" max="10" step="1" value="${state.settings.spectralN}">`)}
     <div class="hint mono">${buildMultiPlan().map((x) => `${(x.lam * 1e9).toFixed(0)} nm · w=${x.w.toFixed(2)}`).join('  |  ')}</div>
-    <div class="row"><button class="btn" data-act="runMulti">Policz sumę λ (${buildMultiPlan().length} przebiegów)</button></div>
-    ${state.multi.running ? `<div class="row"><button class="btn warn" data-act="stopMulti">Stop</button></div>
-      <div class="hint">trwa: ${state.multi.done} z ${buildMultiPlan().length}…</div>` : ''}
-    ${state.multi.sum ? `<div class="hint">Ostatnia suma: ${state.multi.plan.length} λ, ${state.multi.elapsed.toFixed(0)} s (widok „suma λ”).</div>` : ''}
+    <div class="row"><button class="btn" data-act="runMulti">${tr('Policz sumę λ')} (${buildMultiPlan().length} ${tr('przebiegów')})</button></div>
+    ${state.multi.running ? `<div class="row"><button class="btn warn" data-act="stopMulti">${tr('Stop')}</button></div>
+      <div class="hint">${tr('trwa')}: ${state.multi.done} / ${buildMultiPlan().length}…</div>` : ''}
+    ${state.multi.sum ? `<div class="hint">${tr('Ostatnia suma')}: ${state.multi.plan.length} λ, ${state.multi.elapsed.toFixed(0)} s</div>` : ''}
   </div>
   <div class="group"><div class="groupTitle">Polaryzacja (analitycznie)</div>
     <div class="polbox">
@@ -1685,7 +1685,7 @@ function matPanelHTML() {
       <div class="kv"><span>x</span><span>${(o.x / lam).toFixed(2)} λ</span></div>
       <div class="kv"><span>y</span><span>${(o.y / lam).toFixed(2)} λ</span></div>
       <div class="row"><button class="btn warn" data-act="delProbe">Usuń sondę</button></div>
-      <div class="hint">Przebieg czasowy i FFT są w karcie <b>Metryki</b>. Sondę można też przesuwać myszą i usunąć klawiszem Del.</div>
+      <div class="hint">${tr('Przebieg czasowy i FFT są w karcie Metryki. Sondę można też przesuwać myszą i usunąć klawiszem Del.')}</div>
     </div>`;
   }
   const m = o.material || {};
@@ -1784,7 +1784,7 @@ function metricsPanelHTML() {
   ${selObj ? heatCardHTML(selObj) : ''}
   <div class="group"><div class="groupTitle">Metryki rozproszenia</div>
     <div class="row"><button class="btn info" data-act="runMetrics">Zmierz SCS (stan ustalony)</button></div>
-    <div class="hint" style="margin-top:6px">Porównanie A/B uruchamiasz przyciskiem <b>A/B</b> w pasku narzędzi.</div>
+    <div class="hint" style="margin-top:6px">${tr('Porównanie A/B uruchamiasz przyciskiem A/B w pasku narzędzi.')}</div>
     ${m ? `<div class="kv"><span>σ obiekt</span><span>${m.sigma.toFixed(2)} λ</span></div>
       <div class="kv"><span>σ (dalekie pole)</span><span>${isFinite(m.sigmaFar) ? m.sigmaFar.toFixed(2) + ' λ' : '—'}</span></div>
       <div class="kv"><span>spójność NTFF</span><span>${isFinite(m.consistency) ? m.consistency.toFixed(2) : '—'}</span></div>` : '<div class="hint">Brak pomiaru. Ustaw scenę i kliknij.</div>'}
@@ -1832,7 +1832,7 @@ function numPanelHTML() {
   </div>
   <div class="group"><div class="groupTitle">Silnik</div>
     <div class="hint">Obliczenia: Web Worker (CPU), Float32Array fast path. WebGPU (compute shaders) jest w planie etapu 3 — wymaga osobnej ścieżki i autoweryfikacji względem CPU:</div>
-    <div class="hint mono" style="padding:6px;background:#1a1a1a;border:1px solid var(--border);border-radius:6px">cpu: ${(21e6 / 1e6).toFixed(0)} M komórek·krok/s (zmierzone)<br>gpu (szac.): ${(1.1e9 / 1e6).toFixed(0)} M komórek·krok/s</div>
+    <div class="hint mono" style="padding:6px;background:#1a1a1a;border:1px solid var(--border);border-radius:6px">${tr('cpu')}: ${(21e6 / 1e6).toFixed(0)} M ${tr('komórek·krok/s (zmierzone)')}<br>${tr('gpu (szac.)')}: ${(1.1e9 / 1e6).toFixed(0)} M ${tr('komórek·krok/s')}</div>
   </div>`;
 }
 
@@ -2275,7 +2275,7 @@ function paintProbeChart(msg) {
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
     g.fillStyle = SKIN.dim; g.font = '11px ui-monospace';
-    g.fillText('Brak danych — uruchom symulację z sondą', 12, 22);
+    g.fillText(tr('Brak danych — uruchom symulację z sondą'), 12, 22);
     return;
   }
   // pokaż ostatnie ~8 okresów, żeby sinus był czytelny (1500 punktów to czarny blok)
