@@ -97,4 +97,4 @@ jobs:
             package.json
             package-lock.json
             .gitignore
-          log-level: info
+          log-level: standard
