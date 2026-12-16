@@ -398,9 +398,12 @@ export class FDTD2D {
     const src = this.sources.find((s2) => s2.kind === 'tfsf' && s2.box);
     if (!src) return;
     const b = src.box;
-    for (let j = 0; j < this.ny; j++) {
+    // W PML pole rozproszone jest juz wytlumione, wiec dodawanie tam fali padajacej
+    // tworzylo falszywa jasna krawedz. Uzupelniamy tylko w obszarze SF poza PML.
+    const np = this.pml ? this.pml.npml : 0;
+    for (let j = np; j < this.ny - np; j++) {
       const insideJ = j >= b.j0 && j <= b.j1;
-      for (let i = 0; i < this.nx; i++) {
+      for (let i = np; i < this.nx - np; i++) {
         if (insideJ && i >= b.i0 && i <= b.i1) continue;
         const p = i + j * this.nx;
         arr[p] += src.incE(i, j, this.t);
