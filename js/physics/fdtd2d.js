@@ -479,6 +479,15 @@ export class FDTD2D {
     for (const m of this.monitors) { m.flux = 0; m.acc = { sum: 0, comp: 0 }; }
   }
 
+  /** Zeruje pierścień PML w buforze wyświetlania (tam i tak nie ma pola fizycznego). */
+  _clearPmlRing(out) {
+    const np = this.pml ? this.pml.npml : 0;
+    if (!np) return;
+    for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nx; i++) {
+      if (i < np || j < np || i >= this.nx - np || j >= this.ny - np) out[i + j * this.nx] = 0;
+    }
+  }
+
   computeDisplay(kind, out, opts = {}) {
     const n = this.n;
     if (!out || out.length !== n) out = new Float32Array(n);
@@ -573,6 +582,7 @@ export class FDTD2D {
       }
       default: out.set(this.ez);
     }
+    if (['Ez', 'absE', 'absE2', 'intensity', 'S', 'energy', 'scattered', 'spectral'].includes(kind)) this._clearPmlRing(out);
     return out;
   }
 }
