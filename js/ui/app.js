@@ -1221,9 +1221,7 @@ function scenePanelHTML() {
   </div>
   <div class="group"><div class="groupTitle">Obiekty (${s.objects.length})</div>
     <div class="sceneList">${items || '<div class="hint">Brak obiektów.</div>'}</div>
-    <div class="row" style="margin-top:8px">
-      <button class="btn" data-act="addrect">+ Prostokąt</button><button class="btn" data-act="addcirc">+ Koło</button>
-    </div>
+    <div class="hint" style="margin-top:8px">Obiekty dodajesz przyciskiem <b>+</b> w pasku narzędzi (skrót <b>A</b>).</div>
     <div class="row" style="margin-top:6px"><button class="btn warn" data-act="newSim">Nowa symulacja (czyści wszystko)</button></div>
   </div>
   <div class="group"><div class="groupTitle">Gotowe sceny</div>
@@ -1380,7 +1378,7 @@ function metricsPanelHTML() {
   ${selObj ? heatCardHTML(selObj) : ''}
   <div class="group"><div class="groupTitle">Metryki rozproszenia</div>
     <div class="row"><button class="btn" data-act="runMetrics">Zmierz SCS (stan ustalony)</button></div>
-    <div class="row"><button class="btn warn" data-act="runAB">Porównanie A/B (płaszcz vs bez)</button></div>
+    <div class="hint" style="margin-top:6px">Porównanie A/B uruchamiasz przyciskiem <b>A/B</b> w pasku narzędzi.</div>
     ${m ? `<div class="kv"><span>σ obiekt</span><span>${m.sigma.toFixed(2)} λ</span></div>
       <div class="kv"><span>σ (dalekie pole)</span><span>${isFinite(m.sigmaFar) ? m.sigmaFar.toFixed(2) + ' λ' : '—'}</span></div>
       <div class="kv"><span>spójność NTFF</span><span>${isFinite(m.consistency) ? m.consistency.toFixed(2) : '—'}</span></div>` : '<div class="hint">Brak pomiaru. Ustaw scenę i kliknij.</div>'}
@@ -1511,14 +1509,11 @@ function bindPanel() {
   for (const el of $$('[data-act]')) {
     el.onclick = () => {
       const a = el.dataset.act;
-      if (a === 'addrect') addByKind('rect');
-      else if (a === 'addcirc') addByKind('circle');
-      else if (a === 'loadPreset') { const k = $('#presetSel').value; state.scene = buildPreset(k, state.scene.lambda); state.selection = null; fitView(); rebuild(); drawOverlay(); renderPanel(); }
+      if (a === 'loadPreset') { const k = $('#presetSel').value; state.scene = buildPreset(k, state.scene.lambda); state.selection = null; fitView(); rebuild(); drawOverlay(); renderPanel(); }
       else if (a === 'applyMat') { rebuild(); }
       else if (a === 'examples') { showModal(EXPR_EXAMPLES.map((e) => `<div class="hint mono">${e.label}<br><code>${e.src}</code></div>`).join('')); }
       else if (a === 'cloakWarn') { const o = state.scene.byId(state.selection); if (o?.cloak) showModal(cloakWarnings(o.cloak, state.scene.lambda).map((w) => `<div class="hint">• ${w}</div>`).join('')); }
       else if (a === 'runMetrics') runMetrics();
-      else if (a === 'runAB') runAB();
       else if (a === 'refreshProbes') refreshProbes();
       else if (a === 'applySpecLambda') {
         const key = document.getElementById('specPreset')?.value;
