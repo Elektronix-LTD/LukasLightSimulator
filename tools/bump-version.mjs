@@ -37,6 +37,27 @@ const ifile = path.join(root, 'index.html');
 let html = fs.readFileSync(ifile, 'utf8');
 html = html.replace(/(src="js\/ui\/app\.js)(\?v=[^"]*)?(")/, `$1?v=${next}$3`);
 html = html.replace(/(href="css\/app\.css)(\?v=[^"]*)?(")/, `$1?v=${next}$3`);
+
+// Import map: każdy lokalny moduł dostaje ?v=<wersja>. Dzięki temu po
+// przeładowaniu strony także zależności (np. core/version.js) są świeże,
+// a nie tylko główny app.js — to był powód, dlaczego po "Aktualizuj"
+// wersja w nagłówku nadal pokazywała starą wartość.
+const jsFiles = [];
+const walk = (dir, rel) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    const r = `${rel}/${e.name}`;
+    if (e.isDirectory()) walk(p, r);
+    else if (e.name.endsWith('.js')) jsFiles.push(r);
+  }
+};
+walk(path.join(root, 'js'), 'js');
+const imports = {};
+for (const f of jsFiles) { const key = `./${f}`; imports[key] = `${key}?v=${next}`; }
+const importmap = `<script type="importmap">\n${JSON.stringify({ imports }, null, 2)}\n</script>`;
+html = html.replace(/<!-- importmap:start -->[\s\S]*?<!-- importmap:end -->/,
+  `<!-- importmap:start -->\n${importmap}\n<!-- importmap:end -->`);
+
 fs.writeFileSync(ifile, html, 'utf8');
 
 // Redirect z .htaccess też musi wskazywać bieżącą wersję (cache-busting wejścia).

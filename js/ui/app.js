@@ -152,12 +152,14 @@ async function hardUpdate() {
     }
     // podgrzej świeże kopie głównych plików (cache:'reload' pomija cache HTTP)
     const base = document.baseURI;
-    await Promise.allSettled([
+    const prefetch = Promise.allSettled([
       fetch(new URL('index.html', base), { cache: 'reload' }),
       fetch(new URL('js/ui/app.js', base), { cache: 'reload' }),
       fetch(new URL('css/app.css', base), { cache: 'reload' }),
       fetch(new URL('version.json', base), { cache: 'reload' }),
     ]);
+    // Nie blokuj przeładowania, jeśli sieć zawiesi się na pobieraniu.
+    await Promise.race([prefetch, new Promise((r) => setTimeout(r, 2500))]);
   } catch { /* i tak spróbujemy przeładowania */ }
   const u = new URL(location.href);
   u.searchParams.set('v', String(Date.now()));

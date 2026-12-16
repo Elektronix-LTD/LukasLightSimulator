@@ -16,7 +16,7 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteCond %{QUERY_STRING} !(^|&)v=
-  RewriteRule ^(?:index\.html)?$ index.html?v=1.75 [R=302,L]
+  RewriteRule ^(?:index\.html)?$ index.html?v=1.76 [R=302,L]
 </IfModule>
 
 # UTF-8 dla README i plików tekstowych
