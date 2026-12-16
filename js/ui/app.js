@@ -537,6 +537,22 @@ function drawObject(o, sel) {
   const alpha = o.__tensor ? 0.22 : (MATERIAL_OPACITY[o.material?.id] ?? (o.material?.id === 'vacuum' ? 0.14 : 0.42));
   ctx.fillStyle = hexA(mat.color || '#8899aa', alpha);
   ctx.fill();
+  // Kreskowanie dla (prawie) czarnych pochłaniaczy — inaczej czarny na czarnym.
+  if (HATCH_MATERIALS.has(o.material?.id)) {
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(150,180,205,0.30)';
+    ctx.lineWidth = 1;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+    const span = maxy - miny, step = 7;
+    ctx.beginPath();
+    for (let k = minx - span; k < maxx + step; k += step) {
+      ctx.moveTo(k, miny); ctx.lineTo(k + span, maxy);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.strokeStyle = sel ? '#4cc9f0' : hexA(mat.color || '#8899aa', 0.95);
   ctx.lineWidth = sel ? 2 : 1.2;
   ctx.stroke();
@@ -702,6 +718,9 @@ function drawSource(src) {
     ctx.fillStyle = '#f7b32b'; ctx.fillText('wiązka', x + 4, y + 4);
   }
 }
+
+/** Materiały tak ciemne, że na czarnym tle znikają — rysujemy im kreskowanie. */
+const HATCH_MATERIALS = new Set(['perfect_absorber', 'screen_black', 'absorber', 'absorber_soft']);
 
 const hexA = (hex, a) => {
   if (hex.startsWith('rgb')) return hex.replace('rgb(', 'rgba(').replace(')', `,${a})`);
