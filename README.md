@@ -3,7 +3,7 @@
 **Symulator fal elektromagnetycznych w 2D — pełne równania Maxwella, metoda FDTD (siatka Yee).**
 Wersja w aplikacji: patrz nagłówek (numer podnosi się przy każdej zmianie).
 
-Autor: **Łukasz Wyporek** · kontakt: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com)
+Autor: **Łukasz Wyporek** · kontakt: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) · strona: [lukashp.pl](https://lukashp.pl)
 
 To nie jest „ray tracing" ani animacja tęczy. Liczone są równania Maxwella w dziedzinie czasu:
 propagacja, odbicie, załamanie, dyfrakcja, interferencja, rezonanse, dyspersja materiałowa
@@ -309,6 +309,7 @@ policzyć, i mówi, czego nie policzy.
 
 - **Autor:** Łukasz Wyporek
 - **E-mail:** [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com)
+- **Strona:** [lukashp.pl](https://lukashp.pl)
 - **Zgłoszenia błędów i poprawki:** bardzo mile widziane — napisz na powyższy adres albo otwórz PullRequest w publicznym repozytorium.
 - **Zastrzeżenie:** projekt hobbystyczny; kod udostępniany w dobrej wierze, bez gwarancji poprawności fizycznej ani numerycznej.
 
