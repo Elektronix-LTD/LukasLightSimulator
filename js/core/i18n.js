@@ -2001,6 +2001,38 @@ const MISC_LABELS = {
 };
 for (const id of Object.keys(MISC_LABELS)) Object.assign(DICT[id], MISC_LABELS[id]);
 
+const THANKS_TEXTS = {
+  "en": {
+    "Podziękowania dla Igora, twórcy kanału": "Thanks to Igor, creator of the",
+    "na YouTube, za inspirację do eksperymentów z fizyką.": "channel on YouTube, for inspiring physics experiments."
+  },
+  "es": {
+    "Podziękowania dla Igora, twórcy kanału": "Agradecimiento a Igor, creador del canal",
+    "na YouTube, za inspirację do eksperymentów z fizyką.": "en YouTube, por la inspiración para experimentar con la física."
+  },
+  "ro": {
+    "Podziękowania dla Igora, twórcy kanału": "Mulțumiri lui Igor, creatorul canalului",
+    "na YouTube, za inspirację do eksperymentów z fizyką.": "de YouTube, pentru inspirația în experimentele de fizică."
+  },
+  "ru": {
+    "Podziękowania dla Igora, twórcy kanału": "Благодарность Игорю, создателю канала",
+    "na YouTube, za inspirację do eksperymentów z fizyką.": "на YouTube — за вдохновение для физических экспериментов."
+  },
+  "fr": {
+    "Podziękowania dla Igora, twórcy kanału": "Remerciements à Igor, créateur de la chaîne",
+    "na YouTube, za inspirację do eksperymentów z fizyką.": "sur YouTube, pour l'inspiration dans les expériences de physique."
+  },
+  "hi": {
+    "Podziękowania dla Igora, twórcy kanału": "इगोर को धन्यवाद —",
+    "na YouTube, za inspirację do eksperymentów z fizyką.": "YouTube चैनल के निर्माता, भौतिकी प्रयोगों की प्रेरणा के लिए।"
+  },
+  "zh": {
+    "Podziękowania dla Igora, twórcy kanału": "感谢",
+    "na YouTube, za inspirację do eksperymentów z fizyką.": " YouTube 频道的创作者 Igor，为物理实验带来灵感。"
+  }
+};
+for (const id of Object.keys(THANKS_TEXTS)) Object.assign(DICT[id], THANKS_TEXTS[id]);
+
 const STORAGE = 'lls_lang';
 let current = 'pl';
 const SRC_TEXT = new WeakMap();   // textNode -> polski oryginał
