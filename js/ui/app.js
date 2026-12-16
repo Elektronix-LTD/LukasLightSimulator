@@ -1221,7 +1221,7 @@ function renderPanelInner() {
   else if (tab === 'mat') body.innerHTML = matPanelHTML();
   else if (tab === 'metrics') body.innerHTML = metricsPanelHTML();
   else if (tab === 'num') body.innerHTML = numPanelHTML();
-  else body.innerHTML = helpHTML();
+  else body.innerHTML = scenePanelHTML();
   bindPanel();
 }
 
