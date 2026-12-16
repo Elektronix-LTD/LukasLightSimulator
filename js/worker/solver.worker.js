@@ -74,6 +74,15 @@ self.onmessage = (e) => {
       case 'heat':
         if (solver) self.postMessage({ type: 'heat', h: solver.heat });
         break;
+      case 'patchMats': {
+        // zmiana materialu w prostokacie bez resetu pol (przeciaganie obiektow)
+        if (!solver) break;
+        const p = msg.patch;
+        const needFull = !!(p.disp && p.disp.length);   // ADE: listy komorek trzeba przebudowac
+        if (!needFull) solver.patchMaterials(p);
+        self.postMessage({ type: 'patched', needFull, n: p.cells ? p.cells.length : 0 });
+        break;
+      }
       case 'recycle':
         recycleBuf = msg.buf;
         break;

@@ -129,6 +129,34 @@ export class FDTD2D {
   setKerr(chi3, epsLin) { this.kerr = chi3 > 0 ? { chi3, epsLin } : null; }
 
   /**
+   * patchMaterials — zmiana ε/μ w prostokącie NA ŻYWO, bez zerowania pól.
+   * Używane przy przeciąganiu obiektów: fala ma od razu widzieć przesłonę
+   * w nowym miejscu, a nie czekać na pełny rebuild (który resetuje t=0).
+   */
+  patchMaterials(p) {
+    if (!p || !p.cells) return;
+    const cells = p.cells;
+    for (let k = 0; k < cells.length; k++) {
+      const q = cells[k];
+      this.ieXX[q] = p.ieXX[k]; this.ieXY[q] = p.ieXY[k]; this.ieYY[q] = p.ieYY[k]; this.ieZZ[q] = p.ieZZ[k];
+      this.imXX[q] = p.imXX[k]; this.imXY[q] = p.imXY[k]; this.imYY[q] = p.imYY[k]; this.imZZ[q] = p.imZZ[k];
+    }
+    // absorber: komórki w łatce mogą przestać (obiekt odjechał) albo zacząć tłumić
+    const del = new Set(Array.from(cells));
+    const keepC = [], keepA = [];
+    const oldC = this.absCells, perCell = typeof this.absA !== 'number';
+    if (oldC) {
+      for (let k = 0; k < oldC.length; k++) {
+        if (del.has(oldC[k])) continue;
+        keepC.push(oldC[k]); keepA.push(perCell ? this.absA[k] : this.absA);
+      }
+    }
+    if (p.absCells) for (let k = 0; k < p.absCells.length; k++) { keepC.push(p.absCells[k]); keepA.push(p.absSigma[k]); }
+    if (keepC.length) this.setAbsorber(Int32Array.from(keepC), 1, Float32Array.from(keepA));
+    else { this.absCells = null; this.absA = 0; }
+  }
+
+  /**
    * Idealny absorber: identyczne tłumienie E i H w każdej komórce.
    * σ_e = σ_m  ⇒  Z = √(μ/ε) pozostaje 1 ⇒ BRAK odbicia (dowolna grubość),
    * a amplituda maleje wykładniczo. Fizycznie nierealizowalne (magnetyczne

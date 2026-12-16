@@ -6,7 +6,7 @@ import { Scene, PRESETS, buildPreset, planeWaveSource, beamSource, newId } from 
 import { FieldView } from '../render/fieldview.js';
 import { COLORMAPS, buildLUT } from '../render/colormaps.js';
 import { Chart, fft } from '../render/chart.js';
-import { buildGridMaterialMap } from '../physics/grid.js';
+import { buildGridMaterialMap, buildMaterialPatch } from '../physics/grid.js';
 import { preflight, memory2D, recommendGrid } from '../physics/estimator.js';
 import { CODATA, freqFromLambda, photonEnergyEv, bandName, isVisible, formatLength } from '../core/constants.js';
 import { wavelengthToRGB, SOURCE_PRESETS, presetSpectrum } from '../core/spectrum.js';
@@ -179,6 +179,11 @@ function setupWorker() {
         const steps = Math.max(24, Math.round((2 * (g2.lambdaCells || 20)) / (g2.dt || 0.7)));
         worker.postMessage({ type: 'run', steps, display: { kind: state.settings.viewKind, comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
       }, 0);
+    } else if (m.type === 'patched') {
+      if (m.needFull) {
+        hud('Przesunięty materiał jest dyspersyjny (ADE) — potrzebna pełna przebudowa; pola startują od zera.', 'info');
+        rebuild();
+      }
     } else if (m.type === 'metrics') {
       resolveWaiters('metrics', m);
     } else if (m.type === 'heat') {
@@ -362,6 +367,71 @@ function rebuild() {
   fitFieldCanvas();
   renderPanel();          // renderPanel ma własny try/catch, więc busy zawsze się zwolni
   return done;
+}
+
+// ---------------------------------------------------------------- łatka materiału (przeciąganie)
+// Pełna mapa 520x320 kosztuje ~3 s, więc przy przeciąganiu przeliczamy TYLKO
+// prostokąt obejmujący stary i nowy obrys obiektu i wstrzykujemy go do
+// działającego solvera — bez resetu pól (fala od razu widzi nowe położenie).
+let patchTimer = null;
+
+/** Czy obiekt wymaga pełnego rebuild? (ADE trzyma listy komórek, szyki mają własne kopie) */
+function needsFullRebuild(o) {
+  if (!o) return true;
+  if (o.array) return true;
+  if (o.__tensor) return false;
+  const m = o.material || {};
+  if (m.dispersion === true) return true;
+  const t = MAT_BY_ID[m.id]?.model?.type;
+  return t === 'drude' || t === 'drudeLorentz' || t === 'debye';
+}
+
+function patchRect(o, o0) {
+  const g = state.grid, dx = g.dx, pad = 2 * dx;
+  const a = bounds({ ...o, x: o0.x, y: o0.y, w: o0.w, h: o0.h });
+  const b = bounds(o);
+  return {
+    i0: Math.floor((Math.min(a.minx, b.minx) - pad) / dx),
+    i1: Math.ceil((Math.max(a.maxx, b.maxx) + pad) / dx),
+    j0: Math.floor((Math.min(a.miny, b.miny) - pad) / dx),
+    j1: Math.ceil((Math.max(a.maxy, b.maxy) + pad) / dx),
+  };
+}
+
+/** Wysyła łatkę do workera. Zwraca false, gdy potrzebny jest pełny rebuild. */
+function pushMaterialPatch(o, o0) {
+  const g = state.grid;
+  if (!g || !state.mats || !o) return false;
+  if (needsFullRebuild(o)) return false;
+  const patch = buildMaterialPatch(state.scene, g.nx, g.ny, patchRect(o, o0),
+    { useDispersion: state.settings.useDispersion, samples: 4 });
+  if (!patch) return false;
+  // lokalna kopia mapy (rysowanie, grzanie) — trzymamy spójność z solverem
+  for (let k = 0; k < patch.cells.length; k++) {
+    const q = patch.cells[k];
+    state.mats.ieXX[q] = patch.ieXX[k]; state.mats.ieXY[q] = patch.ieXY[k];
+    state.mats.ieYY[q] = patch.ieYY[k]; state.mats.ieZZ[q] = patch.ieZZ[k];
+    state.mats.imXX[q] = patch.imXX[k]; state.mats.imXY[q] = patch.imXY[k];
+    state.mats.imYY[q] = patch.imYY[k]; state.mats.imZZ[q] = patch.imZZ[k];
+  }
+  const transfer = [patch.cells.buffer, patch.ieXX.buffer, patch.ieXY.buffer, patch.ieYY.buffer, patch.ieZZ.buffer,
+    patch.imXX.buffer, patch.imXY.buffer, patch.imYY.buffer, patch.imZZ.buffer,
+    patch.absCells.buffer, patch.absSigma.buffer];
+  worker.postMessage({ type: 'patchMats', patch }, transfer);
+  return true;
+}
+
+/** Wygładzenie: łatka co ~140 ms w trakcie przeciągania (nie na każdą zmianę piksela). */
+function queueMaterialPatch() {
+  if (patchTimer) return;
+  patchTimer = setTimeout(() => {
+    patchTimer = null;
+    const dr = state.drag;
+    if (!dr) return;
+    const o = state.scene.byId(dr.id);
+    if (!o) return;
+    pushMaterialPatch(o, { x: dr.o0.x, y: dr.o0.y, w: dr.o0.w, h: dr.o0.h });
+  }, 140);
 }
 
 // ---------------------------------------------------------------- pętla
@@ -899,6 +969,7 @@ function setupMouse() {
         applyResize(o, state.drag, wx, wy, e.shiftKey);
       }
       drawOverlay();
+      queueMaterialPatch();   // materiał idzie do solvera na żywo (bez resetu pól)
       return;
     }
     // hover: etykieta wymiaru > uchwyt > obiekt > tło
@@ -925,9 +996,15 @@ function setupMouse() {
 
   window.addEventListener('mouseup', () => {
     if (state.drag) {
+      const dr = state.drag;
       state.drag = null;
       ov.style.cursor = 'default';
-      rebuild();
+      if (patchTimer) { clearTimeout(patchTimer); patchTimer = null; }
+      const o = state.scene.byId(dr.id);
+      // Ostatnia łatka z pozycją końcową. Gdy obiekt ma ADE/szyk — pełny rebuild
+      // (uczciwie: pola startują od zera, bo lista komórek dyspersji się zmienia).
+      const ok = o && pushMaterialPatch(o, { x: dr.o0.x, y: dr.o0.y, w: dr.o0.w, h: dr.o0.h });
+      if (!ok) rebuild();
     }
     pan = null;
   });

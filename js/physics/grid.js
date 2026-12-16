@@ -20,7 +20,7 @@
  *    Pętla ADE chodzi tylko po nich, nie po całej domenie.
  */
 
-import { contains, toLocal } from './geometry.js';
+import { contains, toLocal, bounds } from './geometry.js';
 import { compileExpr } from '../core/expr.js';
 import { epsModel, polesOf, MAT_BY_ID } from '../materials/library.js';
 import { CODATA } from '../core/constants.js';
@@ -243,6 +243,232 @@ export function buildGridMaterialMap(scene, nx, ny, opts = {}) {
 function epsLog(e) {
   const a = Math.abs(e);
   return Math.sign(e || 1) * Math.log1p(a);
+}
+
+function invTensor(xx, xy, yy) {
+  const det = xx * yy - xy * xy;
+  if (Math.abs(det) < 1e-9) { const s = Math.abs(xx) + Math.abs(yy) + 1e-9; return [2 / s, 0, 2 / s]; }
+  return [yy / det, -xy / det, xx / det];
+}
+
+/**
+ * buildMaterialPatch — przelicza mapę materiałową TYLKO w prostokącie rect.
+ *
+ * Po co: pełna mapa 520x320 z 16 próbkami to ~3 s (miliony testów contains),
+ * więc nie da się jej przeliczać przy przeciąganiu obiektu. Podczas przesuwania
+ * zmieniają się tylko komórki w sumie starego i nowego obrysu — reszta zostaje.
+ * Wynik patchujemy do działającego solvera (bez zerowania pól), więc fala
+ * od razu "widzi" obiekt w nowym miejscu.
+ *
+ * Musi liczyć DOKŁADNIE tak samo jak buildGridMaterialMap (subpiksel, gradient,
+ * tensory, ramp absorberów), inaczej na granicy łatki powstałby szew.
+ */
+export function buildMaterialPatch(scene, nx, ny, rect, opts = {}) {
+  const W = scene.domain.W, H = scene.domain.H;
+  const dx = W / nx, dy = H / ny;
+  const lam = scene.lambda;
+  const useDisp = opts.useDispersion !== false;
+  const NS = opts.samples ?? 4;
+  const invNS2 = 1 / (NS * NS);
+
+  const i0 = Math.max(0, Math.min(nx - 1, Math.floor(rect.i0)));
+  const i1 = Math.max(0, Math.min(nx - 1, Math.ceil(rect.i1)));
+  const j0 = Math.max(0, Math.min(ny - 1, Math.floor(rect.j0)));
+  const j1 = Math.max(0, Math.min(ny - 1, Math.ceil(rect.j1)));
+  if (i1 < i0 || j1 < j0) return null;
+
+  const objects = [];
+  for (const o of scene.objects) {
+    if (o.hidden) continue;
+    for (const e of (o.array ? expand(o) : [o])) objects.push(e);
+  }
+  const exprs = objects.map((o) => prepareMaterial(o, lam));
+  // prefiltr AABB: contains() liczy obrót (cos/sin), a większość obiektów i tak
+  // nie dotyka danej próbki — to największy zysk wydajnościowy łatki
+  const boxes = objects.map((o) => bounds(o));
+
+  const bg = scene.background ?? { id: 'vacuum' };
+  const bgEps = epsModel(MAT_BY_ID[bg.id ?? 'vacuum'].model, lam)[0];
+  const bgMu = MAT_BY_ID[bg.id ?? 'vacuum'].model.mu ?? 1;
+
+  // ---- 1) próbkowanie z marginesem 2 komórek (blur potrzebuje ±1, blur+gradient ±2) ----
+  const s0 = Math.max(0, i0 - 2), s1 = Math.min(nx - 1, i1 + 2);
+  const t0 = Math.max(0, j0 - 2), t1 = Math.min(ny - 1, j1 + 2);
+  const sw = s1 - s0 + 1, sh = t1 - t0 + 1;
+  const epsA = new Float32Array(sw * sh);
+  const epsH = new Float32Array(sw * sh);
+  const muA = new Float32Array(sw * sh), muH = new Float32Array(sw * sh);
+  const covA = new Float32Array(sw * sh), matA = new Int32Array(sw * sh).fill(-1);
+
+  for (let j = t0; j <= t1; j++) {
+    for (let i = s0; i <= s1; i++) {
+      const pe = (i - s0) + (j - t0) * sw;
+      const xc = (i + 0.5) * dx, yc = (j + 0.5) * dy;
+      let sumE = 0, sumiE = 0, sumM = 0, sumiM = 0, hit = 0, lastObj = -1;
+      for (let sy = 0; sy < NS; sy++) {
+        for (let sx = 0; sx < NS; sx++) {
+          const x = xc + ((sx + 0.5) / NS - 0.5) * dx;
+          const y = yc + ((sy + 0.5) / NS - 0.5) * dy;
+          let e = bgEps, m = bgMu, oi = -1;
+          for (let k = 0; k < objects.length; k++) {
+            const o = objects[k];
+            if (o.__tensor) continue;
+            const bx = boxes[k];
+            if (x < bx.minx || x > bx.maxx || y < bx.miny || y > bx.maxy) continue;
+            if (contains(o, x, y)) { const r = evalObject(o, exprs[k], x, y, lam); e = r.eps; m = r.mu; oi = k; }
+          }
+          sumE += e; sumiE += 1 / (Math.abs(e) > 1e-12 ? e : 1e-12);
+          sumM += m; sumiM += 1 / (Math.abs(m) > 1e-12 ? m : 1e-12);
+          if (oi >= 0) hit++;
+          lastObj = oi;
+        }
+      }
+      epsA[pe] = sumE / (NS * NS);
+      epsH[pe] = (NS * NS) / sumiE;
+      muA[pe] = sumM / (NS * NS);
+      muH[pe] = (NS * NS) / sumiM;
+      covA[pe] = hit / (NS * NS);
+      matA[pe] = lastObj;
+    }
+  }
+
+  // ---- 2) blur eps_a tylko dla pasa o 1 komórkę szerszego niż rdzeń ----
+  // (rdzeń liczy gradient z blura, więc blur musi istnieć także na jego skraju)
+  const b0 = Math.max(0, i0 - 1), b1 = Math.min(nx - 1, i1 + 1);
+  const bj0 = Math.max(0, j0 - 1), bj1 = Math.min(ny - 1, j1 + 1);
+  const bw = b1 - b0 + 1, bh = bj1 - bj0 + 1;
+  const blur = new Float32Array(bw * bh);
+  for (let j = bj0; j <= bj1; j++) {
+    for (let i = b0; i <= b1; i++) {
+      let s = 0, wsum = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const ii = Math.max(0, Math.min(nx - 1, i + di)), jj = Math.max(0, Math.min(ny - 1, j + dj));
+        const val = epsA[(ii - s0) + (jj - t0) * sw];
+        const wgt = di === 0 && dj === 0 ? 4 : (di === 0 || dj === 0 ? 2 : 1);
+        s += epsLog(val) * wgt; wsum += wgt;
+      }
+      blur[(i - b0) + (j - bj0) * bw] = s / wsum;
+    }
+  }
+
+  // ---- 3) współczynniki dla komórek rdzenia ----
+  const w = i1 - i0 + 1, h = j1 - j0 + 1, n = w * h;
+  const cells = new Int32Array(n);
+  const ieXX = new Float32Array(n), ieXY = new Float32Array(n), ieYY = new Float32Array(n), ieZZ = new Float32Array(n);
+  const imXX = new Float32Array(n), imXY = new Float32Array(n), imYY = new Float32Array(n), imZZ = new Float32Array(n);
+  const matOf = new Int32Array(n).fill(-1);
+
+  let q = 0;
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++, q++) {
+      cells[q] = i + j * nx;
+      const pe = (i - s0) + (j - t0) * sw;
+      const xc = (i + 0.5) * dx, yc = (j + 0.5) * dy;
+      let tensorDone = false;
+      for (let k = 0; k < objects.length; k++) {
+        const o = objects[k];
+        if (!o.__tensor) continue;
+        if (!contains(o, xc, yc)) continue;
+        const T = o.tensorField(xc, yc, lam);
+        if (!T) continue;
+        const inv = invTensor(T.exx, T.exy, T.eyy);
+        ieXX[q] = inv[0]; ieXY[q] = inv[1]; ieYY[q] = inv[2];
+        ieZZ[q] = Math.abs(T.ezz) > 1e-12 ? 1 / T.ezz : 0;
+        const invm = invTensor(T.mxx, T.mxy, T.myy);
+        imXX[q] = invm[0]; imXY[q] = invm[1]; imYY[q] = invm[2];
+        imZZ[q] = Math.abs(T.mzz) > 1e-12 ? 1 / T.mzz : 0;
+        matOf[q] = k; tensorDone = true;
+      }
+      if (tensorDone) continue;
+      const bAt = (ii, jj) => blur[(ii - b0) + (jj - bj0) * bw];
+      const ii0 = Math.max(b0, i - 1), ii1 = Math.min(b1, i + 1);
+      const jj0 = Math.max(bj0, j - 1), jj1 = Math.min(bj1, j + 1);
+      const gx = (bAt(ii1, j) - bAt(ii0, j)) / Math.max(1, ii1 - ii0);
+      const gy = (bAt(i, jj1) - bAt(i, jj0)) / Math.max(1, jj1 - jj0);
+      const gl = Math.hypot(gx, gy);
+      let nxv = 0, nyv = 0;
+      if (gl > 1e-6) { nxv = gx / gl; nyv = gy / gl; }
+      const ea = epsA[pe], ehv = epsH[pe], ma = muA[pe], mh = muH[pe];
+      const exx = ehv * nxv * nxv + ea * (1 - nxv * nxv);
+      const eyy = ehv * nyv * nyv + ea * (1 - nyv * nyv);
+      const exy = (ehv - ea) * nxv * nyv;
+      const inv = invTensor(exx, exy, eyy);
+      ieXX[q] = inv[0]; ieXY[q] = inv[1]; ieYY[q] = inv[2];
+      ieZZ[q] = Math.abs(ea) > 1e-12 ? 1 / ea : 0;
+      const mxx = mh * nxv * nxv + ma * (1 - nxv * nxv);
+      const myy = mh * nyv * nyv + ma * (1 - nyv * nyv);
+      const mxy = (mh - ma) * nxv * nyv;
+      const invm = invTensor(mxx, mxy, myy);
+      imXX[q] = invm[0]; imXY[q] = invm[1]; imYY[q] = invm[2];
+      imZZ[q] = Math.abs(ma) > 1e-12 ? 1 / ma : 0;
+      matOf[q] = matA[pe];
+    }
+  }
+
+  // ---- 4) absorbery w łatce (ta sama rampa σ co w pełnej mapie) ----
+  const sigMax = (opts.absSigmaScale ?? 1) * 12 / (lam / dx);
+  const absList = [], absSig = [];
+  for (let a = 0; a < n; a++) {
+    const k = matOf[a];
+    if (k < 0 || !exprs[k] || !exprs[k].idealAbs) continue;
+    const p2 = cells[a];
+    const i = p2 % nx, j = (p2 / nx) | 0;
+    const xc = (i + 0.5) * dx, yc = (j + 0.5) * dx;
+    const o = objects[k];
+    const [lx, ly] = toLocal(o, xc, yc);
+    let depth, ramp;
+    if (o.type === 'circle' || o.type === 'ellipse') {
+      const rr = Math.hypot(lx / Math.max(o.w / 2, 1e-12), ly / Math.max(o.h / 2, 1e-12));
+      depth = (1 - rr) * Math.min(o.w, o.h) / 2;
+      ramp = Math.min(o.w, o.h) * 0.35;
+    } else {
+      depth = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+      ramp = Math.min(o.w, o.h) * 0.35;
+    }
+    const t = Math.max(0, Math.min(1, depth / Math.max(ramp, 1e-12)));
+    absList.push(p2); absSig.push(sigMax * Math.pow(t, 2));
+  }
+
+  // ---- 5) komórki dyspersyjne w łatce (gdyby obiekt z ADE wszedł/wyszedł) ----
+  const dispMap = new Map();
+  if (useDisp) {
+    for (let a = 0; a < n; a++) {
+      const k = matOf[a];
+      if (k < 0) continue;
+      const info = exprs[k];
+      if (!info || !info.dispersion) continue;
+      const oid = objects[k].id;
+      if (!dispMap.has(oid)) dispMap.set(oid, []);
+      dispMap.get(oid).push(cells[a]);
+    }
+  }
+
+  const tUnit = dx / CODATA.c0, tUnit2 = tUnit * tUnit;
+  const disp = [];
+  for (const [objectId, list] of dispMap) {
+    const k = objects.findIndex((o) => o.id === objectId);
+    const info = exprs[k];
+    disp.push({
+      objectId,
+      cells: Int32Array.from(list),
+      poles: info.poles.map((q2) => ({
+        kind: q2.kind,
+        wp: q2.wp ? q2.wp * tUnit : 0,
+        gamma: q2.gamma ? q2.gamma * tUnit : 0,
+        w0: q2.w0 ? q2.w0 * tUnit : 0,
+        Kc: (q2.K ?? q2.Kc) ? (q2.K ?? q2.Kc) * tUnit2 : 0,
+        dEps: q2.dEps || 0,
+        tau: q2.tau ? q2.tau / tUnit : 1,
+      })),
+    });
+  }
+
+  return {
+    nx, ny, i0, i1, j0, j1,
+    cells, ieXX, ieXY, ieYY, ieZZ, imXX, imXY, imYY, imZZ,
+    absCells: Int32Array.from(absList), absSigma: Float32Array.from(absSig),
+    disp,
+  };
 }
 
 function expand(o) {

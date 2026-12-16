@@ -119,6 +119,23 @@ przeciek. Poziomy czasu dobrane numerycznie (`tests/debug-tfsf-sweep.js`):
   \(\varepsilon=\varepsilon_h\,\hat n\hat n^T+\varepsilon_a(I-\hat n\hat n^T)\).
   Bez tego schodkowanie daje fałszywe rozproszenie.
 
+### 3a. Zmiana geometrii na żywo (przeciąganie obiektów)
+
+Pełna mapa 520×320 z 16 próbkami kosztuje ~3 s (miliony testów `contains`), więc
+przy przeciąganiu nie da się jej przeliczać. `buildMaterialPatch()` (`js/physics/grid.js`)
+prelicza **tylko prostokąt** obejmujący stary i nowy obrys obiektu (margines 2 komórki)
+i liczy wszystko identycznie jak pełna mapa (subpiksel, gradient, tensory, ramp σ),
+a `FDTD2D.patchMaterials()` wstawia wynik do **działającego** solvera:
+
+- pola **nie są zerowane** — fala od razu napotyka przesłonę w nowym miejscu
+  (`t` i licznik kroków pozostają nietknięte),
+- absorbery: komórki w łatce są usuwane z listy i dodawane na nowo z rampą σ,
+- obiekty dyspersyjne (ADE) i szyki metaatomów wymagają pełnej przebudowy
+  (listy komórek P/J są rzadkie i nie da się ich „przesunąć" bez resetu pamięci
+  polaryzacji) — UI robi to po puszczeniu i mówi o tym w HUD,
+- wydajność: łatka 4–5 tys. komórek to ~50–80 ms (prefiltr AABB obiektów),
+  więc aktualizacja idzie co ~140 ms, a nie na każdy piksel.
+
 ---
 
 ## 4. Płaszcze i optyka transformacyjna
