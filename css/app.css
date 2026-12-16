@@ -1,4 +1,5 @@
 :root{
+  color-scheme:dark;   /* natywne listy <select> w ciemnych motywach */
   /* paleta domyślna: ciepły grafit (z możliwością zmiany w menu palety) */
   --bg:#141414; --panel:#1c1c1c; --panel2:#242424; --panelDeep:#1d1d1d; --topbar1:#1f1f1f; --input:#1a1a1a;
   --border:#353535; --border2:#4a4a4a; --hover:#333333; --logoBorder:#303030; --logoHover:#2a1a12;
@@ -291,3 +292,8 @@ html[data-theme="kids"] .themeMascot{animation:dexBob 3.2s ease-in-out infinite}
 .themeMascotLink:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media (max-width:980px){.themeMascot{width:104px}}
 @media (prefers-reduced-motion:reduce){html[data-theme="kids"] .themeMascot{animation:none}}
+
+/* jasna szata -> jasne natywne listy rozwijane */
+html[data-theme="kids"]{color-scheme:light}
+select option{background:var(--input);color:var(--text)}
+#viewControls select,#viewControls option{background:var(--input);color:var(--text)}
