@@ -90,6 +90,7 @@ function init() {
   $('#btnLoad').onclick = () => $('#fileInput').click();
   $('#fileInput').onchange = loadProject;
   $('#btnHelp').onclick = () => showModal(helpHTML());
+  $('#aboutLink').onclick = () => showModal(aboutHTML());
   $('#btnAB').onclick = () => runAB();
 
   for (const t of $$('#toolbar .tool[data-tool]')) {
@@ -1796,6 +1797,15 @@ function drawHud(warnings) {
 function showModal(html) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); }
 $('#modalClose') && ($('#modalClose').onclick = () => $('#modal').classList.add('hidden'));
 $('#modal') && ($('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.add('hidden'); });
+
+function aboutHTML() {
+  return `<div class="aboutBox">
+    <h3>${APP_NAME} (${APP_VERSION})</h3>
+    <div class="aboutAuthor">autor: Łukasz Wyporek</div>
+    <p class="aboutText">Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.</p>
+    <div class="aboutPatch">Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md</div>
+  </div>`;
+}
 
 function helpHTML() {
   return `
