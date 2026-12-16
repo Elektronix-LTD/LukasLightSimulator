@@ -1,0 +1,11 @@
+# Aktualizacje na telefonach: HTML/JS/CSS/JSON mają być rewalidowane,
+# a nie trzymane w cache przez wiele godzin. Dzięki temu po wdrożeniu nowej
+# wersji zwykłe odświeżenie strony pobiera świeży kod (albo dostaje 304).
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html?|js|css|json)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>
+
+# UTF-8 dla README i plików tekstowych
+AddDefaultCharset UTF-8
