@@ -530,16 +530,20 @@ function drawObject(o, sel) {
     return w2s(o.x + lx * c - ly * sn, o.y + lx * sn + ly * c);
   });
   const mat = o.__tensor ? { color: '#7cf' } : (MAT_BY_ID[o.material?.id] || { color: '#889' });
-  ctx.beginPath();
-  ctx.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-  ctx.closePath();
+  const traceShape = () => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+  };
+  traceShape();
   const alpha = o.__tensor ? 0.22 : (MATERIAL_OPACITY[o.material?.id] ?? (o.material?.id === 'vacuum' ? 0.14 : 0.42));
   ctx.fillStyle = hexA(mat.color || '#8899aa', alpha);
   ctx.fill();
   // Kreskowanie dla (prawie) czarnych pochłaniaczy — inaczej czarny na czarnym.
   if (HATCH_MATERIALS.has(o.material?.id)) {
     ctx.save();
+    traceShape();          // clip MUSI użyć ścieżki obiektu
     ctx.clip();
     ctx.strokeStyle = 'rgba(150,180,205,0.30)';
     ctx.lineWidth = 1;
@@ -553,6 +557,7 @@ function drawObject(o, sel) {
     ctx.stroke();
     ctx.restore();
   }
+  traceShape();        // po restore sciezka jest pusta/od kresek — odtworz obrys
   ctx.strokeStyle = sel ? '#4cc9f0' : hexA(mat.color || '#8899aa', 0.95);
   ctx.lineWidth = sel ? 2 : 1.2;
   ctx.stroke();

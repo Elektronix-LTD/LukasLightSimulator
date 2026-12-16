@@ -141,13 +141,14 @@ function chamber(s, xFrom) {
   const pad = L(2.2, lam);
   // koniec WNĘTRZA komory: tak, by cała ściana zmieściła się w pudełku TF/SF (margines 2λ)
   const xEnd = W - L(2.1, lam) - wt;
-  const xMid = (xFrom + xEnd) / 2, lenX = xEnd - xFrom;
+  // środek pasma ścian: od LICA przesłony (xFrom) do końca komory + grubość
+  const wallW = (xEnd + wt) - xFrom, xMid = (xFrom + xEnd + wt) / 2;
   const wall = (x, y, w, h) => s.add({
     id: newId('wall'), type: 'rect', x, y, w, h, rot: 0, z: 0, d: 1,
     name: 'ściana komory (idealny absorber)', layer: 'obiekty', material: { id: 'perfect_absorber', exprs: {} },
   });
-  wall(xMid, pad + wt / 2, lenX + wt, wt);
-  wall(xMid, H - pad - wt / 2, lenX + wt, wt);
+  wall(xMid, pad + wt / 2, wallW, wt);
+  wall(xMid, H - pad - wt / 2, wallW, wt);
   wall(xEnd + wt / 2, H / 2, wt, H);
   const innerH = Math.max(L(2, lam), H - 2 * (pad + wt) - L(0.4, lam));
   s.add({
