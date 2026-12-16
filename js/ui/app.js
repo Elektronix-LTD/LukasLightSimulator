@@ -15,6 +15,7 @@ import { validateExpr, EXPR_EXAMPLES } from '../core/expr.js';
 import { POL_PRESETS, jonesFrom, stokes, ellipseFromStokes, poincarePoint } from '../physics/polarization.js';
 import { contains, bounds, equivalentRadius } from '../physics/geometry.js';
 import { initHelp } from './help.js';
+import { APP_NAME, APP_VERSION, APP_TITLE } from '../core/version.js';
 import { makeCylinderCloak, makeCarpetCloak, cloakWarnings } from '../physics/transformoptics.js';
 
 const $ = (s) => document.querySelector(s);
@@ -100,6 +101,13 @@ function init() {
 
   for (const b of $$('#tabs button')) b.onclick = () => { $$('#tabs button').forEach((x) => x.classList.toggle('active', x === b)); renderPanel(); };
 
+  document.title = `${APP_TITLE} — FDTD / Maxwell`;
+  {
+    const t = document.getElementById('appTitle');
+    if (t) t.innerHTML = `${APP_NAME} <span class="ver">(${APP_VERSION})</span>`;
+    const v = document.getElementById('appVer');
+    if (v) v.textContent = `(${APP_VERSION})`;
+  }
   initHelp();
   $('#btnNew').onclick = newSimulation;
   setupWorker();
@@ -1791,7 +1799,7 @@ $('#modal') && ($('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#
 
 function helpHTML() {
   return `
-  <h3 style="margin:0 0 8px">LightSimulator — pomoc</h3>
+  <h3 style="margin:0 0 8px">Lukas Light Simulator — pomoc</h3>
   <p class="hint">Solver FDTD (siatka Yee, CPML, ADE dla dyspersji, TF/SF dla fali płaskiej) liczy pełne równania Maxwella w 2D. Kolor na ekranie to prawdziwe pole E/M, nie efekt graficzny.</p>
   <div class="groupTitle">Skróty</div>
   <table class="tests">
@@ -1829,7 +1837,7 @@ function exportPNG() {
   c.toBlob((blob) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `lightsim_${state.settings.viewKind}_${Date.now()}.png`;
+    a.download = `lukas_light_simulator_${state.settings.viewKind}_${Date.now()}.png`;
     a.click();
     URL.revokeObjectURL(a.href);
   });
@@ -1840,7 +1848,7 @@ function saveProject() {
   const blob = new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `lightsim_project_${Date.now()}.json`;
+  a.download = `lukas_light_simulator_project_${Date.now()}.json`;
   a.click(); URL.revokeObjectURL(a.href);
 }
 function loadProject(e) {

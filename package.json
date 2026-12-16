@@ -1,6 +1,6 @@
 {
-  "name": "lightsimulator",
-  "version": "1.0.0",
+  "name": "lukas-light-simulator",
+  "version": "1.1.0",
   "description": "FDTD Maxwell solver for metamaterial / cloaking design (browser, WebGPU + CPU)",
   "type": "module",
   "scripts": {

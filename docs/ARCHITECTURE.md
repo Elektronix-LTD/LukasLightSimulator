@@ -1,4 +1,4 @@
-# LightSimulator — architektura i model fizyczny
+# Lukas Light Simulator (1.1) — architektura i model fizyczny
 
 Solver pełnych równań Maxwella (FDTD, siatka Yee) do projektowania i weryfikacji
 metamateriałów oraz płaszczy niewidzialności. Dokument opisuje model, dyskretyzację,

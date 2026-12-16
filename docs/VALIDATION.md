@@ -1,4 +1,4 @@
-# Walidacja — zmierzone wyniki
+# Lukas Light Simulator (1.1) - walidacja — zmierzone wyniki
 
 Wszystkie liczby pochodzą z `npm test` (`node tests/run.js`, 17 testów) oraz ze skryptów
 diagnostycznych w `tests/debug-*.js`. Jednostki: długość fali w komórkach siatki,

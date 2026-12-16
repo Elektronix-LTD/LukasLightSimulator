@@ -1,4 +1,4 @@
-# LightSimulator
+# Lukas Light Simulator (1.1)
 
 Symulator propagacji fal elektromagnetycznych na **pełnych równaniach Maxwella**
 (FDTD, siatka Yee, CPML, dyspersja ADE, TF/SF) — do projektowania i **weryfikacji**
