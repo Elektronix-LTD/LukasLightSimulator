@@ -188,7 +188,7 @@ textarea.expr{width:100%;background:var(--input);border:1px solid var(--border);
 .helpActive{outline:1px solid var(--btnBorder);outline-offset:1px}
 .helpPop{position:fixed;z-index:200;width:330px;max-height:70vh;overflow:auto;
   /* ciemne, mocno rozmyte tlo: tresc pod spodem nie przebija juz przez dymek */
-  background:rgba(10,14,19,0.94);
+  background:rgba(10,14,19,0.80);   /* ~20% przezroczystości */
   border:1px solid rgba(255,255,255,0.16);border-radius:10px;padding:12px 13px;
   box-shadow:0 22px 60px #000e, inset 0 1px 0 rgba(255,255,255,0.05);
   backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);
