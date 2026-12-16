@@ -38,6 +38,9 @@ jobs:
       - name: README i kotwice spisu treści
         run: node tests/debug-readmes.js
 
+      - name: Geometria presetów (szczeliny w komorze)
+        run: node tests/debug-presets.js
+
   deploy:
     name: Deploy FTP (tylko master)
     needs: test

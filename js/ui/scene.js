@@ -194,9 +194,13 @@ export const PRESETS = {
     build(lam) {
       const s = new Scene();
       s.lambda = lam;
-      s.domain = { W: L(24, lam), H: L(14, lam) };
+      // Wyższa domena, żeby WSZYSTKIE 8 szczelin zmieściło się w świetle
+      // komory (przy H=14λ tylko 4 środkowe były między ścianami absorberów).
+      // Period 1.35λ: 8 szczelin zajmuje 10.35λ, a wewnętrzna wysokość
+      // komory to ok. 11.6λ.
+      s.domain = { W: L(24, lam), H: L(20, lam) };
       const H = s.domain.H, sx = L(8, lam), th = L(1.2, lam);
-      const period = L(1.7, lam), n = 8;
+      const period = L(1.35, lam), n = 8;
       const slits = [];
       for (let i = 0; i < n; i++) slits.push({ y: H / 2 + (i - (n - 1) / 2) * period, w: L(0.9, lam) });
       for (const o of screenWithSlits(sx, th, H, slits, { id: 'pec', exprs: {} })) s.add(o);
