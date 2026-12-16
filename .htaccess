@@ -10,14 +10,10 @@
   </FilesMatch>
 </IfModule>
 
-# Wejście bez ?v= -> nowy URL. To omija cache starego HTML: telefon, który
-# otwiera sam adres strony, dostaje 302 na wersjonowany adres i świeży kod.
-# (Host musi mieć Apache + mod_rewrite; inaczej reguła jest ignorowana.)
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteCond %{QUERY_STRING} !(^|&)v=
-  RewriteRule ^(?:index\.html)?$ index.html?v=1.76 [R=302,L]
-</IfModule>
+# Uwaga: NIE dodawać tu redirectu wejścia (RewriteRule ... index.html?v=...):
+# na tym hostingu względny cel został zinterpretowany jako ścieżka systemowa
+# (/var/www/...), co powodowało 403 i ujawnienie ścieżki. Cache-busting
+# realizujemy przez ?v= w index.html + import map + version.json.
 
 # UTF-8 dla README i plików tekstowych
 AddDefaultCharset UTF-8

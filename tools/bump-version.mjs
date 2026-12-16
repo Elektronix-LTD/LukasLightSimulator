@@ -60,12 +60,4 @@ html = html.replace(/<!-- importmap:start -->[\s\S]*?<!-- importmap:end -->/,
 
 fs.writeFileSync(ifile, html, 'utf8');
 
-// Redirect z .htaccess też musi wskazywać bieżącą wersję (cache-busting wejścia).
-const htfile = path.join(root, '.htaccess');
-if (fs.existsSync(htfile)) {
-  let ht = fs.readFileSync(htfile, 'utf8');
-  ht = ht.replace(/(index\.html\?v=)[\d.]+/, `$1${next}`);
-  fs.writeFileSync(htfile, ht, 'utf8');
-}
-
 console.log(`Wersja: ${m[0].split("'")[1]} -> ${next}`);
