@@ -100,6 +100,17 @@ surowy stosunek jest raportowany w UI jako diagnostyka.
 Scena: cylinder PEC (r=1.3λ), płaszcz cylindryczny Pendry’ego, siatka 14 komórek/λ,
 falа płaska, σ mierzone NTFF.
 
+**Kontur NTFF musi być TEN SAM w obu pomiarach.** Wcześniej `runAB()` liczył kontur
+dla każdego przypadku osobno: bez płaszcza obrysował tylko cylinder PEC (R≈2.6λ),
+z płaszczem cały płaszcz (R≈7.4λ). Zmiana promienia konturu zmienia wynik, więc
+„redukcja" mierzyła geometrię pomiaru, a nie wpływ płaszcza — dawała **+0.8 dB**
+(płaszcz „pogarsza"), podczas gdy poprawny pomiar daje **−1.0 dB**.
+
+| wariant pomiaru (20 kom./λ, R1=1.8λ, R2=5λ) | σ bez | σ z | A/B |
+|---|---|---|---|
+| różne kontury (błąd, było w UI) | 7.92 λ (R=2.56λ) | 9.49 λ (R=7.37λ) | **+0.79 dB** |
+| ten sam kontur (poprawnie, jest w UI) | 11.99 λ (R=7.37λ) | 9.49 λ (R=7.37λ) | **−1.01 dB** |
+
 | R2−R1 | σ/λ z płaszczem | σ/λ bez | redukcja |
 |---|---|---|---|
 | 0.1λ | 13.7 | 13.0 | +0.2 dB |

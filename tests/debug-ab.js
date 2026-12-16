@@ -18,10 +18,16 @@ function run(withCloak) {
   const scene = { ...sc, objects: sc.objects.map((o) => ({ ...o, hidden: o.cloak ? !withCloak : o.hidden })) };
   const mats = buildGridMaterialMap(scene, nx, ny, { useDispersion: true, samples: 4 });
   // dt jak w app.rebuild(): materialy eps<1 wymagaja mniejszego kroku (inaczej wybuch)
+  // dokladnie jak app.rebuild(): licza sie tez skladowe xx/yy (tensory plaszcza)
   let minEps = 1, minMu = 1;
   for (let p = 0; p < mats.ieZZ.length; p += 3) {
     const e = 1 / mats.ieZZ[p]; if (e > 1e-3 && e < minEps) minEps = e;
+    const ex = 1 / mats.ieXX[p], ey = 1 / mats.ieYY[p];
+    if (ex > 1e-3 && ex < minEps) minEps = ex;
+    if (ey > 1e-3 && ey < minEps) minEps = ey;
     const m = 1 / mats.imZZ[p]; if (m > 1e-3 && m < minMu) minMu = m;
+    const mx = 1 / mats.imXX[p];
+    if (mx > 1e-3 && mx < minMu) minMu = mx;
   }
   const dtScale = Math.max(0.08, Math.min(1, Math.sqrt(Math.max(1e-6, minEps * minMu))));
   const s = new FDTD2D({ nx, ny, pol: 'TMz', dt: 0.99 / Math.SQRT2 * dtScale, pml: { npml: 12, m: 3, kappaMax: 5, alphaMax: 0.05, R0: 1e-7 } });

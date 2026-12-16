@@ -1516,9 +1516,10 @@ function metricsPanelHTML() {
       <div class="kv"><span>spójność NTFF</span><span>${isFinite(m.consistency) ? m.consistency.toFixed(2) : '—'}</span></div>` : '<div class="hint">Brak pomiaru. Ustaw scenę i kliknij.</div>'}
     ${state.abResult ? `
       <div class="kv"><span>σ bez płaszcza</span><span>${state.abResult.bare.toFixed(2)} λ</span></div>
-      <div class="kv"><span>σ z płaszczem</span><span>${state.abResult.cloak.toFixed(2)} λ</span></div>
+      <div class="kv"><span>σ z płaszczem</span><span>${state.abResult.cloaked.toFixed(2)} λ</span></div>
       <div class="kv"><span>redukcja</span><span style="color:${state.abResult.db < -6 ? 'var(--ok)' : 'var(--accent2)'}">${state.abResult.db.toFixed(1)} dB</span></div>
       <div class="kv"><span>niewidzialność</span><span>${(state.abResult.invis * 100).toFixed(0)}%</span></div>
+      ${state.abResult.contourR ? `<div class="kv"><span>kontur NTFF (A=B)</span><span>R = ${state.abResult.contourR.toFixed(2)} λ</span></div>` : ''}
       <div class="chartWrap"><canvas id="patChart" class="chart" width="300" height="150"></canvas></div>
     ` : ''}
   </div>
@@ -1744,7 +1745,22 @@ function drawSpectrum(key) {
 }
 
 // ---------------------------------------------------------------- metryki
-async function runMetrics() {
+/** Kontur NTFF wokół obiektów sceny (bez ukrytych i ekranów). */
+function metricsContour(scene, g, skipHidden = true) {
+  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+  for (const o of scene.objects) {
+    if ((skipHidden && o.hidden) || o.isScreen) continue;
+    const b = bounds(o);
+    minx = Math.min(minx, b.minx); miny = Math.min(miny, b.miny);
+    maxx = Math.max(maxx, b.maxx); maxy = Math.max(maxy, b.maxy);
+  }
+  if (!isFinite(minx)) return null;
+  const cx = (minx + maxx) / 2 / g.dx, cy = (miny + maxy) / 2 / g.dx;
+  const R = Math.hypot((maxx - minx) / 2 / g.dx, (maxy - miny) / 2 / g.dx) + 6;
+  return { cx, cy, R: Math.min(R, Math.min(g.nx, g.ny) / 2 - 3) };
+}
+
+async function runMetrics(contourOverride = null) {
   if (state.busy) return;
   state.playing = false; $('#btnPlay').textContent = '▶';
   await (state.busy ? Promise.resolve() : Promise.resolve());
@@ -1760,23 +1776,21 @@ async function runMetrics() {
     HxS: Math.sin(angle), HyS: -Math.cos(angle),
     ExS: -Math.sin(angle), EyS: Math.cos(angle),
   };
-  // kontur wokół wszystkich obiektów
-  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
-  for (const o of state.scene.objects) { if (o.hidden || o.isScreen) continue; const b = bounds(o); minx = Math.min(minx, b.minx); miny = Math.min(miny, b.miny); maxx = Math.max(maxx, b.maxx); maxy = Math.max(maxy, b.maxy); }
-  if (!isFinite(minx)) { hud('Brak obiektów do pomiaru.', 'err'); return; }
-  const cx = (minx + maxx) / 2 / g.dx, cy = (miny + maxy) / 2 / g.dx;
-  const R = sqrt2((maxx - minx) / 2 / g.dx, (maxy - miny) / 2 / g.dx) + 6;
+  // kontur wokół wszystkich obiektów (albo podany z zewnątrz — A/B mierzy oba
+  // przypadki TYM SAMYM konturem, inaczej różnica σ jest efektem geometrii pomiaru)
+  const c = contourOverride || metricsContour(state.scene, g);
+  if (!c) { hud('Brak obiektów do pomiaru.', 'err'); return; }
   const msg = await new Promise((res, rej) => {
     waiters.push({ type: 'metrics', res });
     waiters.push({ type: 'error', res: (m) => rej(new Error(m.message)) });
-    worker.postMessage({ type: 'metrics', contour: { cx, cy, R: Math.min(R, Math.min(g.nx, g.ny) / 2 - 3), M: 240 }, inc });
+    worker.postMessage({ type: 'metrics', contour: { cx: c.cx, cy: c.cy, R: c.R, M: 240 }, inc });
   }).catch((e) => { hud('Pomiar nieudany: ' + e.message, 'err'); return null; });
   if (!msg) return;
   state.metrics = { ...msg.res, sigmaCells: msg.res.sigma, sigma: msg.res.sigma / g.lambdaCells, sigmaFar: msg.res.sigmaFar / g.lambdaCells };
   hud(`σ = ${msg.res.sigma.toFixed(2)} λ (spójność NTFF: ${msg.res.consistency.toFixed(2)})`, 'info');
   renderPanel();
 }
-const sqrt2 = (a, b) => Math.hypot(a, b);
+// ---------------------------------------------------------------- A/B płaszcza
 
 async function runAB() {
   if (state.busy || state.measuring) return;
@@ -1784,19 +1798,23 @@ async function runAB() {
   if (!cloak) { hud('Brak płaszcza na scenie — dodaj z menu „+” → płaszcz.', 'err'); return; }
   state.measuring++;
   try {
+    // TEN SAM kontur dla obu przypadków — inaczej "redukcja" mierzy zmianę
+    // geometrii konturu, a nie wpływ płaszcza (błąd systematyczny +dB).
+    const contour = metricsContour(state.scene, state.grid);
     hud('A/B: pomiar z płaszczem…', 'info');
-    await runMetrics();
+    await runMetrics(contour);
     const withCloak = state.metrics?.sigma;
+    const withPattern = state.metrics?.pattern;
     cloak.hidden = true;
     await rebuild();
     hud('A/B: pomiar bez płaszcza…', 'info');
-    await runMetrics();
+    await runMetrics(contour);
     const bare = state.metrics?.sigma;
     cloak.hidden = false;
     await rebuild();
     if (!(withCloak > 0) || !(bare > 0)) { hud('A/B: pomiar nieudany (brak σ).', 'err'); return; }
     const db = 10 * Math.log10(withCloak / bare);
-    state.abResult = { cloaked: withCloak, bare, db, invis: Math.max(0, 1 - withCloak / bare), pattern: state.metrics?.pattern };
+    state.abResult = { cloaked: withCloak, bare, db, invis: Math.max(0, 1 - withCloak / bare), pattern: withPattern, contourR: contour ? contour.R / state.grid.lambdaCells : null };
     hud(`A/B: σ ${bare.toFixed(1)}λ → ${withCloak.toFixed(1)}λ = ${db.toFixed(1)} dB`, db < -3 ? 'info' : 'err');
     renderPanel();
   } finally {
