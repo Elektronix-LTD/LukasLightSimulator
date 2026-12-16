@@ -1886,6 +1886,13 @@ function drawSpectrum(key) {
   }
 }
 
+/** Czeka, aż solver skończy bieżącą klatkę (max ~3 s) — pomiar nie może
+ *  "po cichu" wracać tylko dlatego, że akurat leci klatka symulacji. */
+async function waitIdle(maxMs = 3000) {
+  const t0 = performance.now();
+  while (state.busy && performance.now() - t0 < maxMs) await new Promise((r) => setTimeout(r, 40));
+}
+
 // ---------------------------------------------------------------- metryki
 /** Kontur NTFF wokół obiektów sceny (bez ukrytych i ekranów). */
 function metricsContour(scene, g, skipHidden = true) {
@@ -1903,9 +1910,9 @@ function metricsContour(scene, g, skipHidden = true) {
 }
 
 async function runMetrics(contourOverride = null) {
-  if (state.busy) return;
+  if (state.measuring) return;
   state.playing = false; $('#btnPlay').textContent = '▶';
-  await (state.busy ? Promise.resolve() : Promise.resolve());
+  await waitIdle();
   hud('Pomiar: stabilizacja pola i DFT…', 'info');
   await runSteady();
   const g = state.grid;
@@ -1935,7 +1942,9 @@ async function runMetrics(contourOverride = null) {
 // ---------------------------------------------------------------- A/B płaszcza
 
 async function runAB() {
-  if (state.busy || state.measuring) return;
+  if (state.measuring) return;
+  state.playing = false; $('#btnPlay').textContent = '▶';
+  await waitIdle();
   const cloak = state.scene.objects.find((o) => o.cloak);
   if (!cloak) { hud('Brak płaszcza na scenie — dodaj z menu „+” → płaszcz.', 'err'); return; }
   state.measuring++;
