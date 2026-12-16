@@ -3,8 +3,6 @@ name: CI & FTP deploy
 on:
   push:
     branches: [master]
-  pull_request:
-    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -17,10 +15,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Pobierz repozytorium
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
 
       - name: Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -41,7 +41,7 @@ jobs:
   deploy:
     name: Deploy FTP (tylko master)
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
@@ -49,10 +49,12 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Pobierz repozytorium
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
 
       - name: Cache stanu synchronizacji FTP
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .ftp-deploy-sync-state.json
           key: ftp-state-${{ github.ref_name }}-${{ github.run_id }}
