@@ -539,6 +539,17 @@ export class FDTD2D {
         }
         break;
       }
+      case 'spectral': {
+        // Niespojna suma widm: sum_k |E_k|^2 — tak wyglada swiatlo biale.
+        const comp0 = tm ? 'Ez' : 'Hz';
+        const ds = this.dfts.filter((d) => d.comp === comp0);
+        out.fill(0);
+        for (const d of ds) {
+          const ph = 2 / Math.max(1, d.count);
+          for (let p2 = 0; p2 < n; p2++) out[p2] += (d.re[p2] * d.re[p2] + d.im[p2] * d.im[p2]) * ph * ph;
+        }
+        break;
+      }
       case 'phase': {
         const d = this.dfts.find((x) => x.comp === opts.comp) || this.dfts[0];
         if (!d) { out.fill(0); break; }

@@ -38,6 +38,7 @@ const state = {
     cellsPerLambda: 20, pml: 12, precision: 'f32', useDispersion: true,
     colormap: 'darkdiv', scaleMode: 'lin', viewKind: 'Ez', speed: 1,
     dftComp: 'Ez', autoRange: true, vmin: -1, vmax: 1,
+    spectral: false, spectralN: 5, spectralSpread: 0.12,
   },
   probeData: null,
   heat: null,
@@ -261,7 +262,16 @@ function rebuild() {
   const probes = state.scene.probes.map((p) => ({ ix: p.x / g.dx, iy: p.y / g.dx, comp: p.comp || 'Ez', name: p.name }));
   const viewKind = state.settings.viewKind;
   const comp = state.scene.pol === 'TMz' ? 'Ez' : 'Hz';
-  const dfts = [{ comp, f: g.fNorm }];
+  let dfts = [{ comp, f: g.fNorm }];
+  if (state.settings.spectral && state.scene.sources.some((s2) => s2.type === 'tfsf' || s2.boxWorld)) {
+    const K = Math.max(3, Math.min(9, state.settings.spectralN | 0));
+    const sp = state.settings.spectralSpread;
+    dfts = [];
+    for (let k = 0; k < K; k++) {
+      const rel = 1 + sp * ((2 * k) / (K - 1) - 1);   // lambda_k = lambda0 * rel
+      dfts.push({ comp, f: g.fNorm / rel, label: 'l' + (k + 1) });
+    }
+  }
   // NTFF potrzebuje obu składowych H (dla TMz) / E (dla TEz) — dodajemy gdy jest fala płaska
   const hasTFSF = state.scene.sources.some((s2) => s2.type === 'tfsf' || s2.boxWorld);
   if (hasTFSF) {
@@ -1176,6 +1186,12 @@ function sourcePanelHTML() {
     <div id="specInfo" class="hint"></div>
     <div class="row"><button class="btn" data-act="applySpecLambda">Ustaw λ = pik tego presetu</button></div>
   </div>
+  <div class="group"><div class="groupTitle">Widmo (wiele fal naraz)</div>
+    ${rowHTML('tryb widmowy', `<input id="spectralOn" type="checkbox" ${state.settings.spectral ? 'checked' : ''} style="flex:0">`)}
+    ${rowHTML('liczba fal', `<input id="spectralN" type="number" min="3" max="9" step="2" value="${state.settings.spectralN}">`)}
+    ${rowHTML('rozpiętosc', `<input id="spectralSpread" type="number" min="0.02" max="0.4" step="0.02" value="${state.settings.spectralSpread}">`)}
+    <div class="hint">Solver akumuluje DFT na K czestotliwosciach jednoczesnie; w widoku „suma widm” sklada je <b>niespojnie</b> (suma |E|^2) — tak wyglada swiatlo biale. Zrodlo powinno byc impulsem.</div>
+  </div>
   <div class="group"><div class="groupTitle">Polaryzacja (analitycznie)</div>
     <div class="polbox">
       <canvas id="poincare" width="150" height="150" style="width:150px;height:150px"></canvas>
@@ -1361,6 +1377,9 @@ function bindPanel() {
   on('srcWave', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.type = e.target.value; rebuild(); } });
   on('srcBw', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.bw = +e.target.value; rebuild(); } });
   on('specPreset', 'change', (e) => drawSpectrum(e.target.value));
+  on('spectralOn', 'change', (e) => { state.settings.spectral = e.target.checked; rebuild(); });
+  on('spectralN', 'change', (e) => { state.settings.spectralN = +e.target.value; rebuild(); });
+  on('spectralSpread', 'change', (e) => { state.settings.spectralSpread = +e.target.value; rebuild(); });
   on('heatT', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.thermal = { ...(o.thermal || {}), t: Math.max(1e-9, +e.target.value * 1e-6) }; renderPanel(); } });
   on('polAngle', 'input', (e) => { const v = document.getElementById('polAngleV'); if (v) v.textContent = e.target.value; drawPoincare(); });
   on('polChi', 'input', (e) => { const v = document.getElementById('polChiV'); if (v) v.textContent = e.target.value; drawPoincare(); });
