@@ -2,7 +2,7 @@
 import fs from 'fs';
 import { renderMarkdown } from '../js/ui/markdown.js';
 
-const files = ['README.md', 'README.pl.md', 'README.es.md', 'README.ro.md', 'README.fr.md', 'README.hi.md', 'README.zh.md'];
+const files = ['README.md', 'README.pl.md', 'README.es.md', 'README.ro.md', 'README.ru.md', 'README.fr.md', 'README.hi.md', 'README.zh.md'];
 let failed = false;
 
 for (const f of files) {

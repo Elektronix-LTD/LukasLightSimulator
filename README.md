@@ -3,7 +3,7 @@
 **2D electromagnetic wave simulator — full Maxwell equations, FDTD (Yee grid).**
 Version: see the app header (bumped on every commit).
 
-Documentation languages: **EN** (this file) · [PL](README.pl.md) · [ES](README.es.md) · [RO](README.ro.md) · [FR](README.fr.md) · [HI](README.hi.md) · [ZH](README.zh.md)
+Documentation languages: **EN** (this file) · [PL](README.pl.md) · [ES](README.es.md) · [RO](README.ro.md) · [RU](README.ru.md) · [FR](README.fr.md) · [HI](README.hi.md) · [ZH](README.zh.md)
 
 Author: **Łukasz Wyporek** · contact: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) · website: [lukashp.pl](https://lukashp.pl)
 

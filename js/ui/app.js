@@ -1023,7 +1023,7 @@ function drawScreen(o) {
   ctx.strokeStyle = rgbaOf(fInfo(), 0.65); ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
   ctx.fillStyle = rgbaOf(fText(), 0.9); ctx.font = '10px ui-monospace';
-  ctx.fillText('ekran', (ax + bx) / 2 + 7, (ay + by) / 2 + 3);
+  ctx.fillText(tr('ekran'), (ax + bx) / 2 + 7, (ay + by) / 2 + 3);
 }
 
 function drawSource(src) {
@@ -1042,7 +1042,7 @@ function drawSource(src) {
   } else if (src.ixWorld !== undefined) {
     const [x, y] = w2s(src.ixWorld, src.iyWorld);
     ctx.strokeStyle = SKIN.accent2; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14); ctx.stroke();
-    ctx.fillStyle = SKIN.accent2; ctx.fillText('wiązka', x + 4, y + 4);
+    ctx.fillStyle = SKIN.accent2; ctx.fillText(tr('wiązka'), x + 4, y + 4);
   }
 }
 
@@ -1532,7 +1532,7 @@ function updateLambdaInfo() {
   const vis = isVisible(lam);
   $('#lambdaInfo').innerHTML =
     `<span class="swatch" style="background:rgb(${(r * 255) | 0},${(g * 255) | 0},${(b * 255) | 0})"></span>` +
-    `f=<b>${f.toExponential(3)}</b> Hz · E=<b>${ev.toFixed(2)}</b> eV · ${band}${vis ? '' : ' · <b>niewidzialne</b>'}`;
+    `f=<b>${f.toExponential(3)}</b> Hz · E=<b>${ev.toFixed(2)}</b> eV · <span>${band}</span>${vis ? '' : ' · <b>niewidzialne</b>'}`;
 }
 
 // ---------------------------------------------------------------- pomoc kontekstowa w panelach
@@ -2386,7 +2386,7 @@ function updateFpsBadge() {
 // ---------------------------------------------------------------- pomoc (README w wielu językach)
 const HELP_FILES = {
   pl: 'README.pl.md', en: 'README.md', es: 'README.es.md',
-  ro: 'README.ro.md', fr: 'README.fr.md', hi: 'README.hi.md', zh: 'README.zh.md',
+  ro: 'README.ro.md', ru: 'README.ru.md', fr: 'README.fr.md', hi: 'README.hi.md', zh: 'README.zh.md',
 };
 const helpCache = new Map();   // file -> treść
 
