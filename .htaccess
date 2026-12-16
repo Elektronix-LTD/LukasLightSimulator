@@ -2,9 +2,21 @@
 # a nie trzymane w cache przez wiele godzin. Dzięki temu po wdrożeniu nowej
 # wersji zwykłe odświeżenie strony pobiera świeży kod (albo dostaje 304).
 <IfModule mod_headers.c>
-  <FilesMatch "\.(html?|js|css|json)$">
+  <FilesMatch "\.html?$">
+    Header set Cache-Control "no-store, no-cache, must-revalidate"
+  </FilesMatch>
+  <FilesMatch "\.(js|css|json)$">
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
+</IfModule>
+
+# Wejście bez ?v= -> nowy URL. To omija cache starego HTML: telefon, który
+# otwiera sam adres strony, dostaje 302 na wersjonowany adres i świeży kod.
+# (Host musi mieć Apache + mod_rewrite; inaczej reguła jest ignorowana.)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{QUERY_STRING} !(^|&)v=
+  RewriteRule ^(?:index\.html)?$ index.html?v=1.75 [R=302,L]
 </IfModule>
 
 # UTF-8 dla README i plików tekstowych

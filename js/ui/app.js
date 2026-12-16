@@ -96,15 +96,35 @@ function isVersionNewer(remote, local) {
   return false;
 }
 
+/** Wstawia przycisk także do starego HTML (gdy nowy app.js wczyta się z
+ *  zcache'owanym szablonem) — wtedy nie polegamy na nowym markupie. */
+function ensureUpdateButton() {
+  let btn = document.getElementById('btnUpdate');
+  if (btn) return btn;
+  btn = document.createElement('button');
+  btn.id = 'btnUpdate';
+  btn.type = 'button';
+  btn.className = 'updateBtn hidden';
+  btn.style.cssText = 'display:none;border:1px solid var(--accentSoft,#777);border-radius:999px;' +
+    'background:var(--accent,#e55);color:#1c0f05;font:600 10px/1.36 inherit;padding:2px 8px;' +
+    'margin-left:8px;cursor:pointer;';
+  const t = document.getElementById('appTitle');
+  if (t && t.parentElement) t.parentElement.insertBefore(btn, t.nextSibling);
+  else return null;
+  return btn;
+}
+
 function refreshUpdateButton() {
-  const btn = document.getElementById('btnUpdate');
+  const btn = ensureUpdateButton();
   if (!btn) return;
   if (!updateVersion) {
     btn.classList.add('hidden');
+    btn.style.display = 'none';
     btn.textContent = tr('Aktualizuj');
     return;
   }
   btn.classList.remove('hidden');
+  btn.style.display = 'inline-flex';
   btn.disabled = false;
   btn.textContent = `${tr('Aktualizuj')} (${updateVersion})`;
   btn.title = `${tr('Aktualizuj')} ${APP_VERSION} → ${updateVersion}`;
@@ -145,7 +165,7 @@ async function hardUpdate() {
 }
 
 function initUpdateCheck() {
-  const btn = document.getElementById('btnUpdate');
+  const btn = ensureUpdateButton();
   if (btn) btn.onclick = hardUpdate;
   refreshUpdateButton();
   checkForUpdate();
