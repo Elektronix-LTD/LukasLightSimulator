@@ -1281,7 +1281,6 @@ function scenePanelHTML() {
   </div>
   <div class="group"><div class="groupTitle">Obiekty (${s.objects.length})</div>
     <div class="sceneList">${items || '<div class="hint">Brak obiektów.</div>'}</div>
-    <div class="hint" style="margin-top:8px">Obiekty dodajesz przyciskiem <b>+</b> w pasku narzędzi (skrót <b>A</b>), czyścisz przyciskiem <b>Nowa symulacja</b> (<b>N</b>), a gotowe sceny wczytasz ikoną <b>folderu</b> (najedź na nią — lista scen + otwarcie z pliku).</div>
   </div>
   <div class="group"><div class="groupTitle">Siatka</div>
     <div class="kv"><span>komórki</span><span>${g ? `${g.nx}×${g.ny}` : '—'}</span></div>
