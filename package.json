@@ -1,10 +1,11 @@
 {
   "name": "lukas-light-simulator",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "FDTD Maxwell solver for metamaterial / cloaking design (browser, WebGPU + CPU)",
   "type": "module",
   "scripts": {
     "test": "node tests/run.js",
+    "audit:ui": "node tools/audit-acts.mjs",
     "serve": "python -m http.server 8080"
   },
   "license": "MIT"

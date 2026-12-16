@@ -1153,7 +1153,7 @@ const TITLE_HELP = {
   'Sygnał sondy + FFT': 'probeChart',
   'Siatka i rozdzielczość': 'cpl',
 };
-const ACT_HELP = { runMetrics: 'runMetrics', runAB: 'runAB', applyMat: 'applyMat', applyNum: 'applyNum', refreshProbes: 'probeChart' };
+const ACT_HELP = { runMetrics: 'runMetrics', applyMat: 'applyMat', refreshProbes: 'probeChart' };
 
 function helpDotHTML(key) {
   return `<button class="helpDot" data-help="${key}" tabindex="-1" aria-label="Pomoc">?</button>`;
@@ -1221,8 +1221,7 @@ function scenePanelHTML() {
   </div>
   <div class="group"><div class="groupTitle">Obiekty (${s.objects.length})</div>
     <div class="sceneList">${items || '<div class="hint">Brak obiektów.</div>'}</div>
-    <div class="hint" style="margin-top:8px">Obiekty dodajesz przyciskiem <b>+</b> w pasku narzędzi (skrót <b>A</b>).</div>
-    <div class="row" style="margin-top:6px"><button class="btn warn" data-act="newSim">Nowa symulacja (czyści wszystko)</button></div>
+    <div class="hint" style="margin-top:8px">Obiekty dodajesz przyciskiem <b>+</b> w pasku narzędzi (skrót <b>A</b>), a czyścisz scenę przyciskiem <b>Nowa symulacja</b> (<b>N</b>).</div>
   </div>
   <div class="group"><div class="groupTitle">Gotowe sceny</div>
     <select id="presetSel" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:5px">
@@ -1411,7 +1410,7 @@ function numPanelHTML() {
     ${rowHTML('PML', `<input id="npml" type="number" value="${state.settings.pml}" step="2" min="4" max="30">`)}
     ${rowHTML('precyzja', `<select id="prec"><option value="f32" ${state.settings.precision === 'f32' ? 'selected' : ''}>float32 (szybko)</option><option value="f64" ${state.settings.precision === 'f64' ? 'selected' : ''}>float64 (referencja)</option></select>`)}
     ${rowHTML('ADE', `<input id="dispAll" type="checkbox" ${state.settings.useDispersion ? 'checked' : ''} style="flex:0">`)}
-    <div class="row"><button class="btn" data-act="applyNum">Przebuduj siatkę</button></div>
+    <div class="hint" style="margin-top:6px">Zmiany stosują się od razu — siatka przebudowuje się po każdej edycji.</div>
   </div>
   <div class="group"><div class="groupTitle">Zasoby</div>
     <div class="kv"><span>komórki</span><span>${g ? `${(g.nx * g.ny / 1000).toFixed(0)} k` : '—'}</span></div>
