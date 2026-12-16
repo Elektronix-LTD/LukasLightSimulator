@@ -64,3 +64,73 @@ export function metricsReport(m) {
   if (isFinite(m.phase)) L.push(`Przesunięcie fazy: ${(m.phase * 180 / Math.PI).toFixed(1)}°`);
   return L.join('\n');
 }
+
+
+// ---------------------------------------------------------------------------
+// Widoczność prążków odporna na obwiednię.
+//
+// Problem: (Imax-Imin)/(Imax+Imin) na całym profilu mierzy raczej obwiednię
+// dyfrakcyjną niż prążki. Dlatego: odtrendowanie (średnia krocząca ~3λ),
+// potem FFT i amplituda najsilniejszej składowej w zakresie okresów 1..8 λ.
+// Obwiednia siedzi w niskich częstotliwościach, prążki — w środku pasma.
+//
+// V = 2|F_peak| / (N · mean(I))  →  dla czystej sinusoidy o amplitudzie A daje A/mean.
+
+export function fringeVisibility(profile, lambdaCells) {
+  const n = profile.length;
+  if (n < 24) return { vis: 0, period: 0 };
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += profile[i];
+  mean /= n;
+  if (!(mean > 1e-30)) return { vis: 0, period: 0 };
+
+  const w = Math.max(3, Math.round(1.5 * lambdaCells));
+  const det = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let a = 0, c = 0;
+    for (let q = -w; q <= w; q++) { const j = i + q; if (j >= 0 && j < n) { a += profile[j]; c++; } }
+    det[i] = profile[i] - a / c;
+  }
+  let N = 1;
+  while (N < n) N *= 2;
+  const re = new Float64Array(N), im = new Float64Array(N);
+  for (let i = 0; i < n; i++) re[i] = det[i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
+  fftRef(re, im);
+
+  // okresy 1..8 λ; próbki profilu są rozłożone na długości ekranu
+  // (zakładamy, że wywołujący podał lambdaCells i że zakres próbek pokrywa profil)
+  const kMin = Math.max(1, Math.floor(N / (8 * lambdaCells)));
+  const kMax = Math.min(N / 2 - 1, Math.ceil(N / (1 * lambdaCells)));
+  let best = 0, bestK = 0;
+  for (let k = kMin; k <= kMax; k++) {
+    const a = Math.hypot(re[k], im[k]);
+    if (a > best) { best = a; bestK = k; }
+  }
+  const vis = (2 * best) / (N * mean);
+  const period = bestK > 0 ? N / bestK : 0;
+  return { vis: Math.min(1, vis), period, mean, visEnvelope: undefined };
+}
+
+function fftRef(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { const tr = re[i]; re[i] = re[j]; re[j] = tr; const ti = im[i]; im[i] = im[j]; im[j] = ti; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (-2 * Math.PI) / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const ur = re[i + k], ui = im[i + k];
+        const vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci;
+        const vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
+        re[i + k] = ur + vr; im[i + k] = ui + vi;
+        re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
+        const ncr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = ncr;
+      }
+    }
+  }
+}
