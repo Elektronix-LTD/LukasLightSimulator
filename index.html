@@ -39,6 +39,17 @@
     <button class="tool" id="btnNew" data-help="newSim" title="Nowa symulacja — czyści wszystko (N)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2.5h8l4 4v15H6z"/><path d="M14 2.5v4h4"/><path d="M9 13h6M12 10v6"/></svg>
     </button>
+    <div class="addWrap" id="openMenuWrap">
+      <button class="tool" id="btnOpen" title="Otwórz scenę — gotowe sceny lub plik (najedź, aby zobaczyć listę)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+          <path d="M3 18V6.2A1.5 1.5 0 014.5 4.7h4.3l1.9 2.1h6.8A1.5 1.5 0 0119 8.3v1.9"/>
+          <path d="M3 18.4 L5.2 11a1.6 1.6 0 011.5-1.1h13.9a1 1 0 01.95 1.31l-1.85 6.5a1.6 1.6 0 01-1.54 1.2H4a1 1 0 01-1-.5z"/>
+        </svg>
+      </button>
+      <div id="openMenu" class="menu menuHover">
+        <!-- wypełniane w app.js z PRESETS: lista gotowych scen + otwieranie z pliku -->
+      </div>
+    </div>
     <div class="sep"></div>
     <button class="tool" data-tool="select" data-help="toolSelect" title="Zaznacz / przesuń (V) — przytrzymaj X/Y/Z, aby zablokować oś">
       <svg viewBox="0 0 24 24"><path d="M6 3l12 9-5 1 3 6-3 1-3-6-4 3z"/></svg>

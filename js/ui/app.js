@@ -100,7 +100,8 @@ function init() {
   }
   $('#btnAdd').onclick = (e) => { e.stopPropagation(); $('#addMenu').classList.toggle('hidden'); };
   for (const it of $$('#addMenu .menuItem')) it.onclick = () => { addByKind(it.dataset.add); $('#addMenu').classList.add('hidden'); };
-  document.addEventListener('click', () => { $('#addMenu').classList.add('hidden'); $('#ctxMenu').classList.add('hidden'); });
+  buildOpenMenu();
+  document.addEventListener('click', () => { $('#addMenu').classList.add('hidden'); $('#ctxMenu').classList.add('hidden'); $('#openMenuWrap')?.classList.remove('pinned'); });
 
   for (const b of $$('#tabs button')) b.onclick = () => { $$('#tabs button').forEach((x) => x.classList.toggle('active', x === b)); renderPanel(); };
 
@@ -359,6 +360,33 @@ function loop() {
     worker.postMessage({ type: 'run', steps: Math.max(1, state.settings.speed), display: { kind: state.settings.viewKind, comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
   }
 }
+/** Wczytuje preset sceny po kluczu (menu folderu w pasku narzędzi). */
+function loadPresetByKey(k) {
+  if (!PRESETS[k]) return;
+  state.scene = buildPreset(k, state.scene.lambda);
+  state.selection = null; state.hover = null; state.hoverDim = null; state.hoverHandle = null;
+  state.metrics = null; state.abResult = null;
+  fitView(); rebuild(); drawOverlay(); renderPanel();
+  hud(`Wczytano scenę „${PRESETS[k].label}".`, 'info');
+}
+
+/** Menu ikony folderu: gotowe sceny (PRESETS) + otwieranie sceny z pliku. */
+function buildOpenMenu() {
+  const menu = $('#openMenu');
+  if (!menu) return;
+  const items = Object.entries(PRESETS)
+    .map(([k, p]) => `<div class="menuItem" data-preset="${k}" title="${p.label}">${p.label}</div>`)
+    .join('');
+  menu.innerHTML = `${items}<div class="menuSep"></div><div class="menuItem" data-open="file">Otwórz scenę z pliku…</div>`;
+  const wrap = menu.parentElement;
+  for (const it of menu.querySelectorAll('[data-preset]')) {
+    it.onclick = () => { loadPresetByKey(it.dataset.preset); wrap.classList.remove('pinned'); };
+  }
+  menu.querySelector('[data-open="file"]').onclick = () => { wrap.classList.remove('pinned'); $('#fileInput').click(); };
+  // klik przypina menu (dotyk / gdy hover jest niewygodny); hover działa z CSS
+  $('#btnOpen').onclick = (e) => { e.stopPropagation(); wrap.classList.toggle('pinned'); };
+}
+
 function newSimulation() {
   const sc = state.scene;
   const busy = sc.objects.length || sc.sources.length || sc.probes.length;
@@ -1221,13 +1249,7 @@ function scenePanelHTML() {
   </div>
   <div class="group"><div class="groupTitle">Obiekty (${s.objects.length})</div>
     <div class="sceneList">${items || '<div class="hint">Brak obiektów.</div>'}</div>
-    <div class="hint" style="margin-top:8px">Obiekty dodajesz przyciskiem <b>+</b> w pasku narzędzi (skrót <b>A</b>), a czyścisz scenę przyciskiem <b>Nowa symulacja</b> (<b>N</b>).</div>
-  </div>
-  <div class="group"><div class="groupTitle">Gotowe sceny</div>
-    <select id="presetSel" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:5px">
-      ${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('')}
-    </select>
-    <div class="row" style="margin-top:6px"><button class="btn" data-act="loadPreset">Wczytaj scenę</button></div>
+    <div class="hint" style="margin-top:8px">Obiekty dodajesz przyciskiem <b>+</b> w pasku narzędzi (skrót <b>A</b>), czyścisz przyciskiem <b>Nowa symulacja</b> (<b>N</b>), a gotowe sceny wczytasz ikoną <b>folderu</b> (najedź na nią — lista scen + otwarcie z pliku).</div>
   </div>
   <div class="group"><div class="groupTitle">Siatka</div>
     <div class="kv"><span>komórki</span><span>${g ? `${g.nx}×${g.ny}` : '—'}</span></div>
@@ -1436,7 +1458,6 @@ function bindPanel() {
   on('domW', 'change', (e) => { s.domain.W = parseFloat(e.target.value) * 1e-6; rebuild(); });
   on('domH', 'change', (e) => { s.domain.H = parseFloat(e.target.value) * 1e-6; rebuild(); });
   on('pol', 'change', (e) => { s.pol = e.target.value; rebuild(); });
-  on('presetSel', 'change', () => {});
   on('cpl', 'change', (e) => { state.settings.cellsPerLambda = Math.max(6, +e.target.value); rebuild(); });
   on('npml', 'change', (e) => { state.settings.pml = +e.target.value; rebuild(); });
   on('prec', 'change', (e) => { state.settings.precision = e.target.value; rebuild(); });
@@ -1508,8 +1529,7 @@ function bindPanel() {
   for (const el of $$('[data-act]')) {
     el.onclick = () => {
       const a = el.dataset.act;
-      if (a === 'loadPreset') { const k = $('#presetSel').value; state.scene = buildPreset(k, state.scene.lambda); state.selection = null; fitView(); rebuild(); drawOverlay(); renderPanel(); }
-      else if (a === 'applyMat') { rebuild(); }
+      if (a === 'applyMat') { rebuild(); }
       else if (a === 'examples') { showModal(EXPR_EXAMPLES.map((e) => `<div class="hint mono">${e.label}<br><code>${e.src}</code></div>`).join('')); }
       else if (a === 'cloakWarn') { const o = state.scene.byId(state.selection); if (o?.cloak) showModal(cloakWarnings(o.cloak, state.scene.lambda).map((w) => `<div class="hint">• ${w}</div>`).join('')); }
       else if (a === 'runMetrics') runMetrics();

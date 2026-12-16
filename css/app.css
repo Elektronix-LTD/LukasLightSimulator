@@ -43,6 +43,9 @@ button,input,select{font:inherit;color:inherit}
 .tool.active{background:#13263a;border-color:#274b6b;color:var(--accent)}
 .sep{width:26px;height:1px;background:var(--border);margin:6px 0}
 .addWrap{position:relative}
+/* menu otwierane najechaniem (hover) — klik przypina je dla dotyku */
+.menuHover{display:none}
+.addWrap:hover > .menuHover,.addWrap.pinned > .menuHover{display:block}
 
 #stage{grid-area:stage;position:relative;overflow:hidden;background:#05080d}
 #gl{position:absolute;image-rendering:pixelated;transform-origin:0 0;pointer-events:none}
