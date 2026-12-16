@@ -120,6 +120,28 @@ function screenWithSlits(x, th, H, slits, mat = { id: 'pec', exprs: {} }) {
   }));
 }
 
+/**
+ * Komora obserwacyjna: ściany pochłaniające po bokach i z tyłu + ekran.
+ * Dzięki temu w obszarze za przesłoną jest TYLKO światło ze szczelin
+ * (brak fal z zewnątrz, brak rezonansów zamkniętej wnęki).
+ */
+function chamber(s, xFrom) {
+  const lam = s.lambda, H = s.domain.H, W = s.domain.W;
+  const wt = L(0.7, lam), pad = L(0.9, lam);
+  const x1 = W - L(1.5, lam);
+  const wall = (x, y, w, h) => s.add({
+    id: newId('wall'), type: 'rect', x, y, w, h, rot: 0, z: 0, d: 1,
+    name: 'ściana komory', layer: 'obiekty', material: { id: 'screen_black', dispersion: true, exprs: {} },
+  });
+  wall((xFrom + x1) / 2, pad + wt / 2, x1 - xFrom, wt);
+  wall((xFrom + x1) / 2, H - pad - wt / 2, x1 - xFrom, wt);
+  wall(x1 + wt / 2, H / 2, wt, H);
+  s.add({
+    id: newId('scr'), type: 'rect', x: L(15, lam), y: H / 2, w: 0.06 * lam, h: H - L(2.6, lam), rot: 0, z: 0, d: 1,
+    name: 'ekran obserwacyjny', layer: 'detektory', isScreen: true, material: { id: 'vacuum', exprs: {} },
+  });
+}
+
 export const PRESETS = {
   young: {
     label: 'Doświadczenie Younga (2 szczeliny)',
@@ -130,7 +152,8 @@ export const PRESETS = {
       const H = s.domain.H, sx = L(9, lam), th = L(1.2, lam);
       // grubszy ekran pochłaniający: szczeliny 0.8λ (0.5λ byłoby pod odcięciem falowodu)
       const slits = [{ y: H / 2 - L(0.8, lam), w: L(0.8, lam) }, { y: H / 2 + L(0.8, lam), w: L(0.8, lam) }];
-      for (const o of screenWithSlits(sx, th, H, slits, { id: 'screen_black', dispersion: true, exprs: {} })) s.add(o);
+      for (const o of screenWithSlits(sx, th, H, slits, { id: 'pec', exprs: {} })) s.add(o);
+      chamber(s, sx + th / 2);
       s.sources.push(planeWaveSource(s, { angle: 0 }));
       return s;
     },
@@ -145,7 +168,8 @@ export const PRESETS = {
       const period = L(1.7, lam), n = 8;
       const slits = [];
       for (let i = 0; i < n; i++) slits.push({ y: H / 2 + (i - (n - 1) / 2) * period, w: L(0.9, lam) });
-      for (const o of screenWithSlits(sx, th, H, slits, { id: 'screen_black', dispersion: true, exprs: {} })) s.add(o);
+      for (const o of screenWithSlits(sx, th, H, slits, { id: 'pec', exprs: {} })) s.add(o);
+      chamber(s, sx + th / 2);
       s.sources.push(planeWaveSource(s, { angle: 0 }));
       return s;
     },
