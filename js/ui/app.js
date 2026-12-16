@@ -81,8 +81,8 @@ function init() {
   $('#lambda').oninput = () => setLambda();
   $('#lambdaUnit').onchange = () => setLambda();
 
-  $('#btnPlay').onclick = togglePlay;
-  $('#btnStep').onclick = () => stepOnce();
+  $('#btnPlay').onclick = () => { stopPlayHint(); togglePlay(); };
+  $('#btnStep').onclick = () => { stopPlayHint(); stepOnce(); };
   $('#btnReset').onclick = () => resetSim();
   $('#speed').oninput = (e) => { state.settings.speed = +e.target.value; $('#speedVal').textContent = e.target.value; };
   $('#btnPng').onclick = exportPNG;
@@ -126,6 +126,7 @@ function init() {
   rebuild();
   renderPanel();
   updateLambdaInfo();
+  startPlayHint();
   requestAnimationFrame(loop);
   setInterval(() => { if (state.playing && !state.busy) refreshProbes(); }, 700);
 }
@@ -409,6 +410,24 @@ function togglePlay() {
   $('#btnPlay').textContent = state.playing ? '❚❚' : '▶';
 }
 
+// Zachęta dla nowego użytkownika: przycisk Start pulsuje na czerwono,
+// dopóki nie zacznie symulacji (albo 15 s). Nie wraca po starcie.
+let playHintTimer = null;
+function startPlayHint() {
+  const b = $('#btnPlay');
+  if (!b) return;
+  b.classList.add('attention');
+  b.title = 'Start/Pauza (spacja) — kliknij, aby zacząć';
+  clearTimeout(playHintTimer);
+  playHintTimer = setTimeout(stopPlayHint, 15000);
+}
+function stopPlayHint() {
+  clearTimeout(playHintTimer);
+  const b = $('#btnPlay');
+  if (!b) return;
+  b.classList.remove('attention');
+  b.title = 'Start/Pauza (spacja)';
+}
 function stepOnce() {
   if (state.busy) return;
   state.busy = true;
@@ -1083,10 +1102,10 @@ function onKeyDown(e) {
   const k = e.key.toLowerCase();
   state.keys.add(k);
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-  if (k === ' ') { e.preventDefault(); togglePlay(); }
+  if (k === ' ') { e.preventDefault(); stopPlayHint(); togglePlay(); }
   else if (k === 'v') setTool('select');
   else if (k === 'h') setTool('pan');
-  else if (k === '.') stepOnce();
+  else if (k === '.') { stopPlayHint(); stepOnce(); }
   else if (k === 'r') resetSim();
   else if (k === 'a') $('#addMenu').classList.toggle('hidden');
   else if (k === 'n') newSimulation();

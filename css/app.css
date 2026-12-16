@@ -75,6 +75,14 @@ button,input,select{font:inherit;color:inherit}
 #transport{grid-area:transport;display:flex;align-items:center;gap:10px;padding:0 12px;
   background:#0c121d;border-top:1px solid var(--border)}
 #btnPlay{width:34px;height:30px;border-radius:7px;border:1px solid #2a5f7a;background:#12303f;color:var(--accent);cursor:pointer;font-size:13px}
+/* Zachęta dla nowego użytkownika: Start pulsuje na czerwono, dopóki nie kliknie. */
+@keyframes playPulse{
+  0%,100%{background:#12303f;border-color:#2a5f7a;color:var(--accent);box-shadow:0 0 0 0 #e6484800}
+  50%{background:#3a1620;border-color:#e64848;color:#ff8080;box-shadow:0 0 0 5px #e6484840,0 0 16px #ff5a5a66}
+}
+#btnPlay.attention{animation:playPulse 1.15s ease-in-out infinite}
+#btnPlay.attention:hover{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){#btnPlay.attention{animation:none;border-color:#e64848;color:#ff8f8f}}
 #btnStep,#btnReset{width:32px;height:30px;border-radius:7px;border:1px solid var(--border2);background:transparent;color:var(--dim);cursor:pointer}
 .speed{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:11px}
 .speed input{width:90px}
