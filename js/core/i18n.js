@@ -2033,6 +2033,31 @@ const THANKS_TEXTS = {
 };
 for (const id of Object.keys(THANKS_TEXTS)) Object.assign(DICT[id], THANKS_TEXTS[id]);
 
+const ADS_TEXTS = {
+  "en": {
+    "Strona wyświetla reklamy Google AdSense (pliki cookie i personalizacja reklam).": "This site displays Google AdSense ads (cookies and ad personalisation)."
+  },
+  "es": {
+    "Strona wyświetla reklamy Google AdSense (pliki cookie i personalizacja reklam).": "Este sitio muestra anuncios de Google AdSense (cookies y personalización de anuncios)."
+  },
+  "ro": {
+    "Strona wyświetla reklamy Google AdSense (pliki cookie i personalizacja reklam).": "Acest site afișează reclame Google AdSense (cookie-uri și personalizarea reclamelor)."
+  },
+  "ru": {
+    "Strona wyświetla reklamy Google AdSense (pliki cookie i personalizacja reklam).": "Сайт показывает рекламу Google AdSense (файлы cookie и персонализация рекламы)."
+  },
+  "fr": {
+    "Strona wyświetla reklamy Google AdSense (pliki cookie i personalizacja reklam).": "Ce site affiche des annonces Google AdSense (cookies et personnalisation des annonces)."
+  },
+  "hi": {
+    "Strona wyświetla reklamy Google AdSense (pliki cookie i personalizacja reklam).": "यह साइट Google AdSense विज्ञापन दिखाती है (कुकीज़ और विज्ञापन निजीकरण)।"
+  },
+  "zh": {
+    "Strona wyświetla reklamy Google AdSense (pliki cookie i personalizacja reklam).": "本站展示 Google AdSense 广告（使用 Cookie 和广告个性化）。"
+  }
+};
+for (const id of Object.keys(ADS_TEXTS)) Object.assign(DICT[id], ADS_TEXTS[id]);
+
 const STORAGE = 'lls_lang';
 let current = 'pl';
 const SRC_TEXT = new WeakMap();   // textNode -> polski oryginał

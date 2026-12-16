@@ -2370,6 +2370,7 @@ function aboutHTML() {
     <div class="aboutMail">${tr('kontakt')}: <a href="mailto:${email}">${email}</a> · ${tr('strona')}: <a href="https://lukashp.pl" target="_blank" rel="noreferrer">lukashp.pl</a></div>
     <p class="aboutText">${tr('Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.')}</p>
     <p class="aboutThanks">Podziękowania dla Igora, twórcy kanału <a href="https://www.youtube.com/c/Smartgasm" target="_blank" rel="noreferrer">Smartgasm</a> na YouTube, za inspirację do eksperymentów z fizyką.</p>
+    <p class="aboutAds">Strona wyświetla reklamy Google AdSense (pliki cookie i personalizacja reklam).</p>
     <div class="aboutPatch">${tr('Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md')}</div>
   </div>`;
 }
