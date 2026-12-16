@@ -280,11 +280,14 @@ textarea.expr{width:100%;background:var(--input);border:1px solid var(--border);
 #btnTheme:hover .emojiIcon{filter:grayscale(1) contrast(1.3) brightness(1.25)}
 
 /* ---- maskotka szaty "Dziecięca" (Dexter, ładowany z lukashp.pl) ---- */
-.themeMascot{position:absolute;right:4px;bottom:2px;width:148px;height:auto;display:none;
-  pointer-events:none;user-select:none;z-index:0;opacity:.95;
-  filter:drop-shadow(0 8px 18px #0007) saturate(1.12)}
-html[data-theme="kids"] .themeMascot{display:block}
+.themeMascotLink{position:absolute;right:4px;bottom:2px;z-index:2;display:none;line-height:0;
+  cursor:pointer;border-radius:12px;-webkit-tap-highlight-color:transparent}
+html[data-theme="kids"] .themeMascotLink{display:block}
+.themeMascot{width:148px;height:auto;display:block;user-select:none;opacity:.95;
+  filter:drop-shadow(0 8px 18px #0007) saturate(1.12);transition:opacity .15s,filter .15s}
 @keyframes dexBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 html[data-theme="kids"] .themeMascot{animation:dexBob 3.2s ease-in-out infinite}
-@media (max-width:980px){.themeMascot{width:104px;right:0}}
+.themeMascotLink:hover .themeMascot{opacity:1;filter:drop-shadow(0 10px 22px #0009) saturate(1.3) brightness(1.05)}
+.themeMascotLink:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media (max-width:980px){.themeMascot{width:104px}}
 @media (prefers-reduced-motion:reduce){html[data-theme="kids"] .themeMascot{animation:none}}
