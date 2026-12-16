@@ -78,11 +78,11 @@ jobs:
           server: ${{ secrets.FTP_HOST }}
           username: ${{ secrets.FTP_USER }}
           password: ${{ secrets.FTP_PASSWORD }}
-          # opcjonalne sekrety: FTP_PORT (domyślnie 21), FTP_DEPLOYMENT_PATH
+          # opcjonalne sekrety: FTP_PORT (21), FTP_DEPLOYMENT_PATH,
+          # FTP_PROTOCOL (ftp|ftps), FTP_SECURITY (loose|strict|best)
           port: ${{ secrets.FTP_PORT || 21 }}
-          # jeśli serwer wymaga FTPS: protocol: ftps, security: strict
-          protocol: ftp
-          security: loose
+          protocol: ${{ secrets.FTP_PROTOCOL || 'ftp' }}
+          security: ${{ secrets.FTP_SECURITY || 'loose' }}
           local-dir: ./
           server-dir: ${{ env.SERVER_DIR }}
           # nie usuwamy plików, których nie ma w repozytorium
