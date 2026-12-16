@@ -307,9 +307,9 @@ export const HELP = {
   },
   toolSelect: {
     title: 'Zaznaczanie i przesuwanie',
-    what: 'Klik zaznacza obiekt, przeciągnięcie przesuwa. Uchwyty na rogach/krawędziach skalują. Przytrzymaj X lub Y, żeby zablokować oś.',
-    examples: [['V', 'skrót'], ['Shift + róg', 'skalowanie z zachowaniem proporcji'], ['X', 'tylko poziomo']],
-    effect: 'Zmiany geometrii od razu przeliczają mapę materiału po puszczeniu przycisku.',
+    what: 'Klik zaznacza obiekt, przeciągnięcie przesuwa. Uchwyty na rogach/krawędziach skalują. Przytrzymaj X lub Y, żeby zablokować oś. Gdy w danym punkcie leży kilka obiektów (np. przesłona pod drugą), pojawia się menu „Który obiekt zaznaczyć?” z listą warstw od wierzchniej.',
+    examples: [['V', 'skrót'], ['Shift + róg', 'skalowanie z zachowaniem proporcji'], ['X', 'tylko poziomo'], ['nakładające się obiekty', 'klik → wybór z listy (Esc zamyka)']],
+    effect: 'Geometria w solverze zmienia się dopiero po puszczeniu przycisku — jedna zmiana, bez resetu pól.',
   },
   toolPan: {
     title: 'Przesuwanie widoku',

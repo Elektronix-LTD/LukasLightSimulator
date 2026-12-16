@@ -109,7 +109,10 @@ function init() {
     it.onclick = () => { setTool(it.dataset.tool); $('#detWrap').classList.remove('pinned'); };
   }
   document.addEventListener('click', () => {
-    $('#addMenu').classList.add('hidden'); $('#ctxMenu').classList.add('hidden');
+    $('#addMenu').classList.add('hidden');
+    // menu wyboru obiektu zamykamy dopiero po chwili — inaczej ten sam klik,
+    // który je otworzył (mouseup->click), gasiłby je natychmiast
+    if (performance.now() - (state.pickMenuAt || 0) > 250) $('#ctxMenu').classList.add('hidden');
     $('#openMenuWrap')?.classList.remove('pinned'); $('#detWrap')?.classList.remove('pinned');
   });
 
@@ -917,7 +920,14 @@ function setupMouse() {
         ov.style.cursor = HANDLE_CURSOR[hSel];
         return;
       }
-      const hit = hitTest(wx, wy, e.offsetX, e.offsetY);
+      // Kilka obiektów pod kursorem (np. przesłona leżąca pod drugą) — pytamy,
+      // który zaznaczyć, zamiast bezgłośnie wybierać wierzchni.
+      const stack = hitsAt(wx, wy);
+      if (stack.length > 1) {
+        showPickMenu(e, stack);
+        return;
+      }
+      const hit = stack[0] || hitTest(wx, wy, e.offsetX, e.offsetY);
       if (hit) {
         state.selection = hit.id;
         if (hit.isScreen) {
@@ -1110,6 +1120,54 @@ function refreshScreens() {
   for (const o of state.scene.objects) if (o.isScreen) requestScreenProfile(o);
 }
 
+/** Wszystkie obiekty pod punktem (od wierzchniego), bez tolerancji pikselowej. */
+function hitsAt(wx, wy) {
+  const objs = state.scene.objects;
+  const out = [];
+  for (let i = objs.length - 1; i >= 0; i--) {
+    const o = objs[i];
+    if (o.hidden || o.locked) continue;
+    if (contains(o, wx, wy)) out.push(o);
+  }
+  return out;
+}
+
+/** Menu wyboru, gdy kilka obiektów leży jeden pod drugim. */
+function showPickMenu(e, list) {
+  const menu = $('#ctxMenu');
+  menu.innerHTML = '';
+  const title = document.createElement('div');
+  title.className = 'menuTitle';
+  title.textContent = 'Który obiekt zaznaczyć?';
+  menu.appendChild(title);
+  for (const o of list) {
+    const row = document.createElement('div');
+    row.className = 'menuItem pickItem';
+    const mat = o.__tensor ? 'metamateriał' : (MAT_BY_ID[o.material?.id]?.name || o.material?.id || '—');
+    const nm = document.createElement('span');
+    nm.className = 'pName';
+    nm.textContent = o.name || o.type;
+    const sub = document.createElement('span');
+    sub.className = 'pMat';
+    sub.textContent = mat;
+    row.appendChild(nm); row.appendChild(sub);
+    row.onclick = (ev) => {
+      ev.stopPropagation();
+      menu.classList.add('hidden');
+      state.selection = o.id;
+      if (o.isScreen) selectTab('metrics');
+      renderPanel(); drawOverlay();
+      hud(`Zaznaczono „${o.name || o.type}" (${mat}).`, 'info');
+    };
+    menu.appendChild(row);
+  }
+  menu.style.left = `${Math.max(4, Math.min(e.clientX, window.innerWidth - 240))}px`;
+  menu.style.top = `${Math.max(4, Math.min(e.clientY, window.innerHeight - 46 - list.length * 30))}px`;
+  menu.classList.remove('hidden');
+  state.pickMenuAt = performance.now();   // ten sam klik (mouseup->click) nie może go schować
+  drawOverlay();
+}
+
 function hitTest(wx, wy, sx, sy) {
   const objs = state.scene.objects;
   for (let i = objs.length - 1; i >= 0; i--) {
@@ -1190,6 +1248,7 @@ function onKeyDown(e) {
     if (o) { state.scene.add({ ...o, id: newId(o.type), x: o.x + 0.5 * state.scene.lambda }); rebuild(); }
   }
   else if (k === 'f1') { e.preventDefault(); showModal(helpHTML()); }
+  else if (k === 'escape') { $('#ctxMenu').classList.add('hidden'); $('#addMenu').classList.add('hidden'); }
   else if (k === 'f') fitView();
 }
 

@@ -99,6 +99,13 @@ button,input,select{font:inherit;color:inherit}
 .menuKey{margin-left:8px;font-family:var(--mono);font-size:10px;color:var(--dim);border:1px solid var(--border2);
   border-radius:4px;padding:0 4px}
 .menuSep{height:1px;background:var(--border);margin:4px 2px}
+/* menu "Który obiekt zaznaczyć?" — pozycjonowane względem okna */
+#ctxMenu{position:fixed;min-width:210px}
+.menuTitle{padding:4px 8px 6px;font-size:10px;letter-spacing:.6px;text-transform:uppercase;
+  color:var(--dim);border-bottom:1px solid var(--border);margin-bottom:4px;pointer-events:none}
+.pickItem{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.pickItem .pName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pickItem .pMat{font-family:var(--mono);font-size:9.5px;color:var(--dim);flex:0 0 auto}
 
 .modal{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:100}
 .modal.hidden{display:none}
