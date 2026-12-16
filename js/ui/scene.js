@@ -16,7 +16,7 @@ export class Scene {
     this.background = { id: 'vacuum' };
     this.objects = [];
     this.sources = [];
-    this.probes = [];
+    // sondy są PEŁNOPRAWNYMI obiektami sceny (id, zaznaczanie, usuwanie, przesuwanie)
     this.notes = '';
   }
 
@@ -27,8 +27,19 @@ export class Scene {
     return o;
   }
   remove(id) { this.objects = this.objects.filter((o) => o.id !== id); }
+  /** Sondy jako obiekty sceny (kompatybilne getterem dla starego kodu). */
+  get probes() { return this.objects.filter((o) => o.isProbe); }
+  addProbe({ x, y, comp = 'Ez', name } = {}) {
+    const o = {
+      id: newId('probe'), type: 'probe', x, y, w: 0, h: 0, rot: 0, z: 0, d: 1,
+      name: name || ('sonda ' + (this.probes.length + 1)), layer: 'detektory',
+      hidden: false, locked: false, isProbe: true, comp,
+      material: { id: 'vacuum', exprs: {} },
+    };
+    return this.add(o);
+  }
   byId(id) { return this.objects.find((o) => o.id === id); }
-  clear() { this.objects = []; this.sources = []; this.probes = []; }
+  clear() { this.objects = []; this.sources = []; }
 
   toJSON() {
     return {
@@ -36,7 +47,7 @@ export class Scene {
       background: this.background, notes: this.notes,
       objects: this.objects.map((o) => serializeObject(o)),
       sources: JSON.parse(JSON.stringify(this.sources)),
-      probes: JSON.parse(JSON.stringify(this.probes)),
+      probes: [],   // sondy są już w objects (isProbe); pole zostaje dla zgodności
     };
   }
 
@@ -47,7 +58,8 @@ export class Scene {
     s.notes = j.notes || '';
     s.objects = (j.objects || []).map(deserializeObject);
     s.sources = j.sources || [];
-    s.probes = j.probes || [];
+    // stare projekty miały sondy poza obiektami — przenosimy je do objects
+    for (const p of (j.probes || [])) if (!p.id) s.addProbe({ x: p.x, y: p.y, comp: p.comp, name: p.name });
     return s;
   }
 }

@@ -97,6 +97,21 @@ self.onmessage = (e) => {
       case 'reset':
         if (solver) solver.reset();
         break;
+      case 'probesUpdate': {
+        // aktualizacja pozycji sond bez resetu pol (dodanie/przesuniecie/usuniecie)
+        if (!solver) break;
+        const list = msg.probes || [];
+        if (list.length === solver.probes.length) {
+          solver.probes.forEach((pr, k) => {
+            const q = list[k];
+            pr.ix = q.ix; pr.iy = q.iy; pr.comp = q.comp || pr.comp; pr.name = q.name || pr.name;
+          });
+        } else {
+          solver.probes = list.map((q) => ({ ix: q.ix, iy: q.iy, comp: q.comp || 'Ez', name: q.name || 'sonda', history: [] }));
+        }
+        self.postMessage({ type: 'probesUpdated', n: solver.probes.length });
+        break;
+      }
       case 'probes': {
         if (!solver) break;
         const out = solver.probes.map((p) => ({ comp: p.comp, ix: p.ix, iy: p.iy, name: p.name, history: p.history.slice(-4096) }));

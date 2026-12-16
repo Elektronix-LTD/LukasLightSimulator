@@ -450,6 +450,24 @@ function rebuild() {
   return done;
 }
 
+/** Usuwa obiekt; sondy nie wymagają rebuild (tylko aktualizacji listy w workerze). */
+function removeObjectById(id) {
+  const o = state.scene.byId(id);
+  const wasProbe = !!o?.isProbe;
+  state.scene.remove(id);
+  if (state.selection === id) state.selection = null;
+  if (wasProbe) syncProbes(); else rebuild();
+  drawOverlay(); renderPanel();
+}
+
+/** Wysyła aktualne pozycje sond do workera — bez resetu pól. */
+function syncProbes() {
+  if (!worker || !state.grid) return;
+  const g = state.grid;
+  const list = state.scene.probes.map((p) => ({ ix: p.x / g.dx, iy: p.y / g.dx, comp: p.comp || 'Ez', name: p.name }));
+  worker.postMessage({ type: 'probesUpdate', probes: list });
+}
+
 // ---------------------------------------------------------------- łatka materiału (po upuszczeniu)
 // Pełna mapa 520x320 kosztuje ~3 s, więc po upuszczeniu obiektu przeliczamy TYLKO
 // prostokąt obejmujący stary i nowy obrys i wstrzykujemy go do działającego
@@ -757,7 +775,7 @@ function drawOverlay() {
   ctx.strokeRect(ax, ay, bx - ax, by - ay);
 
   for (const o of s.objects) {
-    if (o.hidden) continue;
+    if (o.hidden || o.isProbe) continue;
     const sel = state.selection === o.id;
     drawObject(o, sel);
   }
@@ -766,6 +784,10 @@ function drawOverlay() {
   for (const o of s.objects) if (o.isScreen) drawScreen(o);
   for (const p of s.probes) {
     const [x, y] = w2s(p.x, p.y);
+    if (state.selection === p.id) {
+      ctx.strokeStyle = SKIN.accent; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.arc(x, y, 10, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    }
     // pierścień + krzyżyk: widoczne na każdym tle
     ctx.strokeStyle = '#000a'; ctx.lineWidth = 3.5;
     ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.stroke();
@@ -1065,8 +1087,13 @@ function setupMouse() {
     if (e.button === 1 || state.tool === 'pan' || state.keys.has('h')) { pan = { x: e.offsetX, y: e.offsetY }; ov.style.cursor = 'grabbing'; return; }
     if (e.button === 2) { showContextMenu(e, wx, wy); return; }
     if (state.tool === 'probe') {
-      state.scene.probes.push({ x: wx, y: wy, comp: 'Ez', name: 'sonda ' + (state.scene.probes.length + 1) });
-      rebuild(); drawOverlay(); return;
+      const pr = state.scene.addProbe({ x: wx, y: wy });
+      state.selection = pr.id;
+      syncProbes();            // bez rebuild: pola NIE startują od zera
+      setTool('select');       // jeden klik = jedna sonda; potem można ją zaznaczać
+      drawOverlay(); renderPanel();
+      hud('Sonda dodana. Możesz ją zaznaczyć, przesunąć i usunąć (Del).', 'info');
+      return;
     }
     if (state.tool === 'screen') {
       if (!hitTest(wx, wy, e.offsetX, e.offsetY)) { addScreen(wx, wy); return; }
@@ -1086,7 +1113,7 @@ function setupMouse() {
       }
       // Kilka obiektów pod kursorem (np. przesłona leżąca pod drugą) — pytamy,
       // który zaznaczyć, zamiast bezgłośnie wybierać wierzchni.
-      const stack = hitsAt(wx, wy);
+      const stack = hitsAt(wx, wy, e.offsetX, e.offsetY);
       if (stack.length > 1) {
         showPickMenu(e, stack);
         return;
@@ -1097,6 +1124,8 @@ function setupMouse() {
         if (hit.isScreen) {
           const cur = (document.querySelector('#tabs button.active') || {}).dataset?.tab;
           if (cur !== 'metrics') selectTab('metrics');   // podgląd prążków żyje w Metrykach
+        } else if (hit.isProbe) {
+          selectTab('mat');                              // karta sondy (pozycja + Usuń)
         }
         state.drag = { id: hit.id, mode: 'move', startX: wx, startY: wy, o0: { x: hit.x, y: hit.y, w: hit.w, h: hit.h } };
         ov.style.cursor = 'move';
@@ -1159,6 +1188,7 @@ function setupMouse() {
       state.drag = null;
       ov.style.cursor = 'default';
       const o = state.scene.byId(dr.id);
+      if (o && o.isProbe) { syncProbes(); drawOverlay(); renderPanel(); pan = null; return; }
       // JEDNA zmiana geometrii — dopiero po upuszczeniu (bez resetu pól).
       // Gdy obiekt ma ADE/szyk — pełny rebuild (lista komórek dyspersji się zmienia).
       const ok = o && pushMaterialPatch(o, { x: dr.o0.x, y: dr.o0.y, w: dr.o0.w, h: dr.o0.h });
@@ -1285,12 +1315,17 @@ function refreshScreens() {
 }
 
 /** Wszystkie obiekty pod punktem (od wierzchniego), bez tolerancji pikselowej. */
-function hitsAt(wx, wy) {
+function hitsAt(wx, wy, sx, sy) {
   const objs = state.scene.objects;
   const out = [];
   for (let i = objs.length - 1; i >= 0; i--) {
     const o = objs[i];
     if (o.hidden || o.locked) continue;
+    if (o.isProbe) {
+      const [px, py] = w2s(o.x, o.y);
+      if (sx !== undefined && Math.hypot(sx - px, sy - py) <= 10) out.push(o);
+      continue;
+    }
     if (contains(o, wx, wy)) out.push(o);
   }
   return out;
@@ -1307,7 +1342,7 @@ function showPickMenu(e, list) {
   for (const o of list) {
     const row = document.createElement('div');
     row.className = 'menuItem pickItem';
-    const mat = o.__tensor ? 'metamateriał' : (MAT_BY_ID[o.material?.id]?.name || o.material?.id || '—');
+    const mat = o.isProbe ? 'sonda' : (o.__tensor ? 'metamateriał' : (MAT_BY_ID[o.material?.id]?.name || o.material?.id || '—'));
     const nm = document.createElement('span');
     nm.className = 'pName';
     nm.textContent = o.name || o.type;
@@ -1337,6 +1372,11 @@ function hitTest(wx, wy, sx, sy) {
   for (let i = objs.length - 1; i >= 0; i--) {
     const o = objs[i];
     if (o.hidden || o.locked) continue;
+    if (o.isProbe) {
+      if (sx !== undefined) { const [px, py] = w2s(o.x, o.y); if (Math.hypot(sx - px, sy - py) <= 10) return o; }
+      else if (Math.hypot(wx - o.x, wy - o.y) <= 3 * (state.grid?.dx || 0)) return o;
+      continue;
+    }
     if (contains(o, wx, wy)) return o;
     // tolerancja w pikselach: ekran jest cienki (~2 px), więc sam kształt nie wystarcza
     if (sx !== undefined) {
@@ -1372,7 +1412,7 @@ function showContextMenu(e, wx, wy) {
     ['Szyk (3×3)…', () => { hit.array = { nx: 3, ny: 3, dx: 1.4 * state.scene.lambda, dy: 1.4 * state.scene.lambda }; rebuild(); }],
     [hit.locked ? 'Odblokuj' : 'Zablokuj', () => { hit.locked = !hit.locked; drawOverlay(); }],
     [hit.hidden ? 'Pokaż' : 'Ukryj', () => { hit.hidden = !hit.hidden; rebuild(); drawOverlay(); }],
-    ['Usuń', () => { state.scene.remove(hit.id); state.selection = null; rebuild(); drawOverlay(); }],
+    ['Usuń', () => { removeObjectById(hit.id); }],
   ];
   for (const [label, fn] of items) {
     const d = document.createElement('div');
@@ -1405,7 +1445,7 @@ function onKeyDown(e) {
   else if (k === 'a') $('#addMenu').classList.toggle('hidden');
   else if (k === 'n') newSimulation();
   else if (k === 'delete' || k === 'backspace') {
-    if (state.selection) { state.scene.remove(state.selection); state.selection = null; rebuild(); drawOverlay(); renderPanel(); }
+    if (state.selection) removeObjectById(state.selection);
   }
   else if (k === 'd' && (e.ctrlKey || e.metaKey)) {
     const o = state.scene.byId(state.selection);
@@ -1557,8 +1597,8 @@ const rowHTML = (label, inner) => `<div class="row"><label>${label}</label>${inn
 function scenePanelHTML() {
   const s = state.scene;
   const items = s.objects.map((o, i) => {
-    const mat = o.__tensor ? 'metamateriał' : (MAT_BY_ID[o.material?.id]?.name || o.material?.id || '—');
-    const col = o.__tensor ? '#ffb27a' : (MAT_BY_ID[o.material?.id]?.color || '#7f726a');
+    const mat = o.isProbe ? 'sonda' : (o.__tensor ? 'metamateriał' : (MAT_BY_ID[o.material?.id]?.name || o.material?.id || '—'));
+    const col = o.isProbe ? SKIN.info : (o.__tensor ? SKIN.accentLight : (MAT_BY_ID[o.material?.id]?.color || SKIN.dim2));
     return `<div class="sceneItem ${state.selection === o.id ? 'sel' : ''}" data-id="${o.id}">
       <span class="dot" style="background:${col}"></span>
       <span class="nm" title="${o.name}">${o.name}</span>
@@ -1633,6 +1673,17 @@ function sourcePanelHTML() {
 function matPanelHTML() {
   const o = state.scene.byId(state.selection);
   if (!o) return `<div class="hint">Zaznacz obiekt na scenie (V → klik).</div>`;
+  if (o.isProbe) {
+    const lam = state.scene.lambda;
+    return `<div class="group"><div class="groupTitle">Sonda pola</div>
+      <div class="kv"><span>nazwa</span><span>${o.name}</span></div>
+      <div class="kv"><span>składowa</span><span>${o.comp || 'Ez'}</span></div>
+      <div class="kv"><span>x</span><span>${(o.x / lam).toFixed(2)} λ</span></div>
+      <div class="kv"><span>y</span><span>${(o.y / lam).toFixed(2)} λ</span></div>
+      <div class="row"><button class="btn warn" data-act="delProbe">Usuń sondę</button></div>
+      <div class="hint">Przebieg czasowy i FFT są w karcie <b>Metryki</b>. Sondę można też przesuwać myszą i usunąć klawiszem Del.</div>
+    </div>`;
+  }
   const m = o.material || {};
   const optMat = MATERIALS.map((x) => `<option value="${x.id}" ${m.id === x.id ? 'selected' : ''}>${x.name}</option>`).join('');
   const mat = MAT_BY_ID[m.id];
@@ -1723,7 +1774,7 @@ function metricsPanelHTML() {
   const sel = state.scene.byId(state.selection);
   const scr = sel && sel.isScreen ? sel : null;
   const pr = scr && scr._profile;
-  const selObj = sel && !sel.isScreen ? sel : null;
+  const selObj = sel && !sel.isScreen && !sel.isProbe ? sel : null;
   return `
   ${scr ? screenCardHTML(scr) : ''}
   ${selObj ? heatCardHTML(selObj) : ''}
@@ -1863,6 +1914,7 @@ function bindPanel() {
       else if (a === 'examples') { showModal(EXPR_EXAMPLES.map((e) => `<div class="hint mono">${e.label}<br><code>${e.src}</code></div>`).join('')); }
       else if (a === 'cloakWarn') { const o = state.scene.byId(state.selection); if (o?.cloak) showModal(cloakWarnings(o.cloak, state.scene.lambda).map((w) => `<div class="hint">• ${w}</div>`).join('')); }
       else if (a === 'runMetrics') runMetrics();
+      else if (a === 'delProbe') removeObjectById(state.selection);
       else if (a === 'refreshProbes') refreshProbes();
       else if (a === 'runMulti') { runMultiLambda(); }
       else if (a === 'stopMulti') { stopMultiLambda(); }
@@ -1879,7 +1931,7 @@ function bindPanel() {
       }
       else if (a === 'sampleScreen') { const o = state.scene.byId(state.selection); if (o) requestScreenProfile(o); }
       else if (a === 'vis') { const o = s.byId(el.dataset.id); if (o) { o.hidden = !o.hidden; rebuild(); drawOverlay(); renderPanel(); } }
-      else if (a === 'del') { s.remove(el.dataset.id); state.selection = null; rebuild(); drawOverlay(); renderPanel(); }
+      else if (a === 'del') { removeObjectById(el.dataset.id); }
     };
   }
   for (const it of $$('.sceneItem')) {
@@ -1976,7 +2028,7 @@ async function waitIdle(maxMs = 3000) {
 function metricsContour(scene, g, skipHidden = true) {
   let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
   for (const o of scene.objects) {
-    if ((skipHidden && o.hidden) || o.isScreen) continue;
+    if ((skipHidden && o.hidden) || o.isScreen || o.isProbe) continue;
     const b = bounds(o);
     minx = Math.min(minx, b.minx); miny = Math.min(miny, b.miny);
     maxx = Math.max(maxx, b.maxx); maxy = Math.max(maxy, b.maxy);
