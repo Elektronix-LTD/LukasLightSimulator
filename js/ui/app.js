@@ -1174,6 +1174,7 @@ function sourcePanelHTML() {
     <select id="specPreset" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:5px">${preset}</select>
     <canvas id="specCanvas" width="300" height="54" style="width:100%;height:54px;margin-top:8px;border:1px solid var(--border);border-radius:6px;background:#080d15"></canvas>
     <div id="specInfo" class="hint"></div>
+    <div class="row"><button class="btn" data-act="applySpecLambda">Ustaw λ = pik tego presetu</button></div>
   </div>
   <div class="group"><div class="groupTitle">Polaryzacja (analitycznie)</div>
     <div class="polbox">
@@ -1413,6 +1414,17 @@ function bindPanel() {
       else if (a === 'runMetrics') runMetrics();
       else if (a === 'runAB') runAB();
       else if (a === 'refreshProbes') refreshProbes();
+      else if (a === 'applySpecLambda') {
+        const key = document.getElementById('specPreset')?.value;
+        const sp = presetSpectrum(key);
+        if (sp) {
+          state.scene.lambda = sp.peakLambda;
+          const inp = document.getElementById('lambda');
+          if (inp) { inp.value = (sp.peakLambda * 1e9).toFixed(1); document.getElementById('lambdaUnit').value = 'nm'; }
+          updateLambdaInfo(); fitView(); rebuild(); drawOverlay();
+          hud(`λ = ${(sp.peakLambda * 1e9).toFixed(0)} nm (pik presetu "${sp.name}"). Szerokość widma ${(sp.bandwidth * 1e9).toFixed(1)} nm — solver nadal liczy jedną λ.`,'info');
+        }
+      }
       else if (a === 'sampleScreen') { const o = state.scene.byId(state.selection); if (o) requestScreenProfile(o); }
       else if (a === 'vis') { const o = s.byId(el.dataset.id); if (o) { o.hidden = !o.hidden; rebuild(); drawOverlay(); renderPanel(); } }
       else if (a === 'del') { s.remove(el.dataset.id); state.selection = null; rebuild(); drawOverlay(); renderPanel(); }
