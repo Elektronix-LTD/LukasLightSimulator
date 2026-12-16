@@ -129,17 +129,50 @@ export class FDTD2D {
   setKerr(chi3, epsLin) { this.kerr = chi3 > 0 ? { chi3, epsLin } : null; }
 
   /**
-   * patchMaterials — zmiana ε/μ w prostokącie NA ŻYWO, bez zerowania pól.
-   * Używane przy przeciąganiu obiektów: fala ma od razu widzieć przesłonę
-   * w nowym miejscu, a nie czekać na pełny rebuild (który resetuje t=0).
+   * patchMaterials — zmiana ε/μ w prostokącie bez resetu czasu i bez zerowania
+   * całej domeny.
+   *
+   * Problem fizyczny przy przesuwaniu obiektów: w PEC (ε→−∞, μ→∞) aktualizacje
+   * E i H są mnożone przez 1/ε ≈ 0 i 1/μ ≈ 0, więc pola w komórce **zamarzają**
+   * (nie gasną). Gdy metal odjedzie, ten zamrożony snapshot „uwalnia się" jako
+   * silny, niespójny impuls — źródło fal siatkowych (wysoka częstotliwość).
+   * Dlatego:
+   *   - komórki, które są/stały się przewodnikiem: pola zerujemy (metal je
+   *     zwierają/pochłaniają, energia nie może czekać pod spodem),
+   *   - zmiany dielektryczne: zachowujemy D (E_nowe = E_stare·ε_stare/ε_nowe),
+   *     co usuwa sztuczny ładunek i transient.
    */
   patchMaterials(p) {
     if (!p || !p.cells) return;
     const cells = p.cells;
+    const tm = this.pol === 'TMz';
+    // przewodnik: 1/ε ~ 0 albo 1/μ ~ 0 (PEC: ε=-1e8; PMC: μ=1e-8)
+    const condOf = (ie, im) => Math.abs(ie) < 1e-5 || Math.abs(im) > 1e4;
+    const clampR = (r) => Math.max(0.01, Math.min(100, r));
+    const ez = this.ez, ex = this.ex, ey = this.ey, hx = this.hx, hy = this.hy, hz = this.hz;
     for (let k = 0; k < cells.length; k++) {
       const q = cells[k];
+      const ieOld = tm ? this.ieZZ[q] : this.ieXX[q];
+      const imOld = tm ? this.imZZ[q] : this.imZZ[q];
+      const ieNew = tm ? p.ieZZ[k] : p.ieXX[k];
+      const imNew = p.imZZ[k];
       this.ieXX[q] = p.ieXX[k]; this.ieXY[q] = p.ieXY[k]; this.ieYY[q] = p.ieYY[k]; this.ieZZ[q] = p.ieZZ[k];
       this.imXX[q] = p.imXX[k]; this.imXY[q] = p.imXY[k]; this.imYY[q] = p.imYY[k]; this.imZZ[q] = p.imZZ[k];
+
+      if (condOf(ieOld, imOld) || condOf(ieNew, imNew)) {
+        ez[q] = 0; ex[q] = 0; ey[q] = 0;
+        hx[q] = 0; hy[q] = 0; hz[q] = 0;
+        continue;
+      }
+      // dielektryk/dia/paramagnetyk: zachowaj D (i B) — bez skoku pola
+      if (ieOld !== ieNew) {
+        const rE = clampR(ieNew / ieOld);
+        if (tm) ez[q] *= rE; else { ex[q] *= rE; ey[q] *= rE; }
+      }
+      if (imOld !== imNew) {
+        const rH = clampR(imNew / imOld);
+        hx[q] *= rH; hy[q] *= rH; hz[q] *= rH;
+      }
     }
     // absorber: komórki w łatce mogą przestać (obiekt odjechał) albo zacząć tłumić
     const del = new Set(Array.from(cells));

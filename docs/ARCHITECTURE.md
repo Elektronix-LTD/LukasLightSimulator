@@ -142,6 +142,25 @@ obrazy). Teraz obowiązuje jedna zmiana po `mouseup`; w trakcie przeciągania
 obrys obiektu jest rysowany **kreskowany** (duch), co pokazuje, że materia
 jeszcze nie jest zmieniona.
 
+#### Pola „zamrożone” w metalu (ważne)
+
+W PEC (ε→−∞, μ→∞) aktualizacje E i H mnożone są przez 1/ε ≈ 0 i 1/μ ≈ 0, więc
+pola w komórce **zamarzają**, a nie gasną. Po odjechaniu metalu ten snapshot
+uwalnia się jako silny, niespójny impuls — źródło fal siatkowych. Dlatego
+`patchMaterials()`:
+
+- komórki, które **są lub stały się przewodnikiem**, zerują E i H
+  (metal je zwierają/pochłaniają — energia nie może „czekać” pod spodem),
+- zmiany **dielektryczne** zachowują D: `E_nowe = E_stare·ε_stare/ε_nowe`
+  (z klampem 0.01–100), co usuwa sztuczny ładunek i transient.
+
+Zmierzone (`node tests/debug-move-pec.js`, PEC przesunięty znad fali):
+
+| wariant | pod metalem | transient | po 600 krokach |
+|---|---|---|---|
+| tylko podmiana współczynników (stare) | 31.1 | 48.3 | **152.5 (×97 — eksplozja)** |
+| z zerowaniem pól w PEC (jest) | 2.4 | 2.9 (×1.8) | **1.9 (×1.2 — stabilnie)** |
+
 ### 3b. Światło wielobarwne
 
 Jedna λ na przebieg; wielo-λ to **K niezależnych symulacji** (`runMultiLambda`):
