@@ -36,7 +36,7 @@ const state = {
   dftCount: 0,
   settings: {
     cellsPerLambda: 20, pml: 12, precision: 'f32', useDispersion: true,
-    colormap: 'darkdiv', scaleMode: 'lin', viewKind: 'Ez', speed: 40,
+    colormap: 'darkdiv', scaleMode: 'lin', viewKind: 'Ez', speed: 1,
     dftComp: 'Ez', autoRange: true, vmin: -1, vmax: 1,
   },
   probeData: null,
