@@ -10,41 +10,50 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/core/constants.js": "./js/core/constants.js?v=1.79",
-    "./js/core/expr.js": "./js/core/expr.js?v=1.79",
-    "./js/core/i18n.js": "./js/core/i18n.js?v=1.79",
-    "./js/core/spectrum.js": "./js/core/spectrum.js?v=1.79",
-    "./js/core/version.js": "./js/core/version.js?v=1.79",
-    "./js/materials/library.js": "./js/materials/library.js?v=1.79",
-    "./js/physics/cpml.js": "./js/physics/cpml.js?v=1.79",
-    "./js/physics/estimator.js": "./js/physics/estimator.js?v=1.79",
-    "./js/physics/fdtd2d.js": "./js/physics/fdtd2d.js?v=1.79",
-    "./js/physics/fresnel.js": "./js/physics/fresnel.js?v=1.79",
-    "./js/physics/geometry.js": "./js/physics/geometry.js?v=1.79",
-    "./js/physics/grid.js": "./js/physics/grid.js?v=1.79",
-    "./js/physics/metrics.js": "./js/physics/metrics.js?v=1.79",
-    "./js/physics/mie.js": "./js/physics/mie.js?v=1.79",
-    "./js/physics/ntff.js": "./js/physics/ntff.js?v=1.79",
-    "./js/physics/polarization.js": "./js/physics/polarization.js?v=1.79",
-    "./js/physics/sources.js": "./js/physics/sources.js?v=1.79",
-    "./js/physics/transformoptics.js": "./js/physics/transformoptics.js?v=1.79",
-    "./js/render/chart.js": "./js/render/chart.js?v=1.79",
-    "./js/render/colormaps.js": "./js/render/colormaps.js?v=1.79",
-    "./js/render/fieldview.js": "./js/render/fieldview.js?v=1.79",
-    "./js/ui/app.js": "./js/ui/app.js?v=1.79",
-    "./js/ui/help.js": "./js/ui/help.js?v=1.79",
-    "./js/ui/markdown.js": "./js/ui/markdown.js?v=1.79",
-    "./js/ui/scene.js": "./js/ui/scene.js?v=1.79",
-    "./js/ui/themes.js": "./js/ui/themes.js?v=1.79",
-    "./js/worker/solver.worker.js": "./js/worker/solver.worker.js?v=1.79"
+    "./js/core/constants.js": "./js/core/constants.js?v=1.80",
+    "./js/core/expr.js": "./js/core/expr.js?v=1.80",
+    "./js/core/i18n.js": "./js/core/i18n.js?v=1.80",
+    "./js/core/spectrum.js": "./js/core/spectrum.js?v=1.80",
+    "./js/core/version.js": "./js/core/version.js?v=1.80",
+    "./js/materials/library.js": "./js/materials/library.js?v=1.80",
+    "./js/physics/cpml.js": "./js/physics/cpml.js?v=1.80",
+    "./js/physics/estimator.js": "./js/physics/estimator.js?v=1.80",
+    "./js/physics/fdtd2d.js": "./js/physics/fdtd2d.js?v=1.80",
+    "./js/physics/fresnel.js": "./js/physics/fresnel.js?v=1.80",
+    "./js/physics/geometry.js": "./js/physics/geometry.js?v=1.80",
+    "./js/physics/grid.js": "./js/physics/grid.js?v=1.80",
+    "./js/physics/metrics.js": "./js/physics/metrics.js?v=1.80",
+    "./js/physics/mie.js": "./js/physics/mie.js?v=1.80",
+    "./js/physics/ntff.js": "./js/physics/ntff.js?v=1.80",
+    "./js/physics/polarization.js": "./js/physics/polarization.js?v=1.80",
+    "./js/physics/sources.js": "./js/physics/sources.js?v=1.80",
+    "./js/physics/transformoptics.js": "./js/physics/transformoptics.js?v=1.80",
+    "./js/render/chart.js": "./js/render/chart.js?v=1.80",
+    "./js/render/colormaps.js": "./js/render/colormaps.js?v=1.80",
+    "./js/render/fieldview.js": "./js/render/fieldview.js?v=1.80",
+    "./js/ui/app.js": "./js/ui/app.js?v=1.80",
+    "./js/ui/help.js": "./js/ui/help.js?v=1.80",
+    "./js/ui/markdown.js": "./js/ui/markdown.js?v=1.80",
+    "./js/ui/scene.js": "./js/ui/scene.js?v=1.80",
+    "./js/ui/themes.js": "./js/ui/themes.js?v=1.80",
+    "./js/worker/solver.worker.js": "./js/worker/solver.worker.js?v=1.80"
   }
 }
 </script>
 <!-- importmap:end -->
-<link rel="stylesheet" href="css/app.css?v=1.79">
+<link rel="stylesheet" href="css/app.css?v=1.80">
 <meta name="google-adsense-account" content="ca-pub-2534336092683996">
 <!-- Google AdSense (Auto ads) -->
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2534336092683996" crossorigin="anonymous" data-projects-lukaslightsimulator></script>
+<!-- Google Analytics (UA-39308916-1; Universal Analytics jest wygaszany —
+     do zbierania danych potrzebny jest identyfikator GA4: G-XXXXXXXXXX) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=UA-39308916-1"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { dataLayer.push(arguments); }
+  gtag('js', new Date());
+  gtag('config', 'UA-39308916-1');
+</script>
 </head>
 <body>
 <div id="app">
@@ -245,6 +254,6 @@
 <div id="ctxMenu" class="menu hidden"></div>
 <div id="helpPop" class="helpPop hidden"></div>
 <div id="modal" class="modal hidden"><div class="modalBox"><div id="modalBody"></div><button id="modalClose">Zamknij</button></div></div>
-<script type="module" src="js/ui/app.js?v=1.79"></script>
+<script type="module" src="js/ui/app.js?v=1.80"></script>
 </body>
 </html>
