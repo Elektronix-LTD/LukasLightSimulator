@@ -1357,6 +1357,46 @@ for (const id of ['es','ro','fr','hi','zh']) {
     if (!DICT[id][k]) DICT[id][k] = k;
   }
 }
+
+// --- okno "O programie" ---
+const ABOUT_TEXTS = {
+  "en": {
+    "Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.": "The simulator may contain bugs (and it does). I strongly encourage fixes if anyone has the time — the GitHub repository is public and pull requests are very welcome. The simulator was vibe-coded for my own needs, but I decided to make it public (so you don't have to burn the millions of tokens I burned on it). I did my best to catch bugs (I caught several hundred), but my knowledge is limited because I am only an amateur physics enthusiast.",
+    "Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md": "Numerical methods: FDTD (Yee), CPML, ADE, TF/SF · verification: tests/ + docs/VALIDATION.md"
+  },
+  "es": {
+    "Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.": "El simulador puede contener errores (y los contiene). Animo mucho a corregirlos si alguien tiene tiempo: el repositorio de GitHub es público y las PullRequests son muy bienvenidas. El simulador fue vibe-codeado para mis propias necesidades, pero decidí publicarlo (para que no tengáis que quemar los millones de tokens que quemé en él). Me esforcé al máximo por detectar errores (detecté varios cientos), pero mi conocimiento es limitado porque solo soy un aficionado apasionado de la física.",
+    "Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md": "Métodos numéricos: FDTD (Yee), CPML, ADE, TF/SF · verificación: tests/ + docs/VALIDATION.md"
+  },
+  "ro": {
+    "Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.": "Simulatorul poate conține erori (și conține). Încurajez corecturile dacă cineva are timp — repository-ul GitHub este public și PullRequest-urile sunt foarte binevenite. Simulatorul a fost vibe-codat pentru nevoile mele, dar am decis să îl fac public (ca să nu ardeți milioanele de tokenuri pe care le-am ars eu pe el). Am depus efort să prind erori (am prins câteva sute), dar cunoștințele mele sunt limitate pentru că sunt doar un amator pasionat de fizică.",
+    "Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md": "Metode numerice: FDTD (Yee), CPML, ADE, TF/SF · verificare: tests/ + docs/VALIDATION.md"
+  },
+  "fr": {
+    "Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.": "Le simulateur peut contenir des erreurs (et il en contient). J'encourage vivement les corrections si quelqu'un a le temps — le dépôt GitHub est public et les PullRequests sont très bienvenus. Le simulateur a été vibe-codé pour mes propres besoins, mais j'ai décidé de le rendre public (pour que vous n'ayez pas à brûler les millions de tokens que j'y ai brûlés). J'ai fait de mon mieux pour traquer les bugs (j'en ai trouvé plusieurs centaines), mais mes connaissances sont limitées car je ne suis qu'un amateur passionné de physique.",
+    "Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md": "Méthodes numériques : FDTD (Yee), CPML, ADE, TF/SF · vérification : tests/ + docs/VALIDATION.md"
+  },
+  "hi": {
+    "Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.": "सिम्युलेटर में त्रुटियाँ हो सकती हैं (और हैं)। यदि किसी के पास समय हो तो सुधारों का स्वागत है — GitHub रिपॉज़िटरी सार्वजनिक है और PullRequest बहुत स्वागत योग्य हैं। यह सिम्युलेटर मेरी अपनी ज़रूरतों के लिए वाइब-कोड किया गया था, पर मैंने इसे सार्वजनिक करने का फैसला किया (ताकि आपको उतने मिलियन टोकन न जलाने पड़ें जितने मैंने जलाए)। मैंने त्रुटियाँ पकड़ने की पूरी कोशिश की (कुछ सौ पकड़ीं), पर मेरा ज्ञान सीमित है क्योंकि मैं केवल भौतिकी का शौक़ीन हूँ।",
+    "Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md": "संख्यात्मक विधियाँ: FDTD (Yee), CPML, ADE, TF/SF · सत्यापन: tests/ + docs/VALIDATION.md"
+  },
+  "zh": {
+    "Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.": "模拟器可能包含错误（确实有）。如果有人有时间，非常欢迎修正 —— GitHub 仓库是公开的，也很欢迎 PullRequest。这个模拟器是为我自己的需求“氛围编程”出来的，但我决定公开它（这样你们就不必烧掉我为它烧掉的那几百万 token）。我尽力找出错误（找出了几百个），但我的知识有限，因为我只是一个物理爱好者。",
+    "Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md": "数值方法：FDTD (Yee)、CPML、ADE、TF/SF · 验证：tests/ + docs/VALIDATION.md"
+  }
+};
+for (const id of Object.keys(ABOUT_TEXTS)) Object.assign(DICT[id], ABOUT_TEXTS[id]);
+
+const ABOUT_LABELS = {
+  en: { 'autor': 'author', 'kontakt': 'contact', 'strona': 'website' },
+  es: { 'autor': 'autor', 'kontakt': 'contacto', 'strona': 'sitio web' },
+  ro: { 'autor': 'autor', 'kontakt': 'contact', 'strona': 'site' },
+  fr: { 'autor': 'auteur', 'kontakt': 'contact', 'strona': 'site' },
+  hi: { 'autor': 'लेखक', 'kontakt': 'संपर्क', 'strona': 'वेबसाइट' },
+  zh: { 'autor': '作者', 'kontakt': '联系方式', 'strona': '网站' },
+};
+for (const id of Object.keys(ABOUT_LABELS)) Object.assign(DICT[id], ABOUT_LABELS[id]);
+
 const STORAGE = 'lls_lang';
 let current = 'pl';
 const SRC_TEXT = new WeakMap();   // textNode -> polski oryginał

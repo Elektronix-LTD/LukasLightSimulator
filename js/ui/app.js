@@ -2366,10 +2366,10 @@ function aboutHTML() {
   const email = 'lukas.home.page@gmail.com';
   return `<div class="aboutBox">
     <h3>${APP_NAME} (${APP_VERSION})</h3>
-    <div class="aboutAuthor">autor: Łukasz Wyporek</div>
-    <div class="aboutMail">kontakt: <a href="mailto:${email}">${email}</a> · strona: <a href="https://lukashp.pl" target="_blank" rel="noreferrer">lukashp.pl</a></div>
-    <p class="aboutText">Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.</p>
-    <div class="aboutPatch">Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md</div>
+    <div class="aboutAuthor">${tr('autor')}: Łukasz Wyporek</div>
+    <div class="aboutMail">${tr('kontakt')}: <a href="mailto:${email}">${email}</a> · ${tr('strona')}: <a href="https://lukashp.pl" target="_blank" rel="noreferrer">lukashp.pl</a></div>
+    <p class="aboutText">${tr('Symulator może zawierać błędy (i je zawiera). Bardzo zachęcam do poprawek jeśli ktoś ma czas — repozytorium na GitHub jest publiczne i bardzo chętnie przyjmuje PullRequesty. Symulator został zvibecodowany na moje własne potrzeby, ale zdecydowałem się go upublicznić (abyście nie musieli przepalać tylu milionów tokenów które na niego przepaliłem). Dołożyłem wszelkich starań aby wyłapać błędy (wyłapałem kilkaset), jednak moja wiedza jest ograniczona ponieważ jestem tylko amatorem-pasjonatą fizyki.')}</p>
+    <div class="aboutPatch">${tr('Metody numeryczne: FDTD (Yee), CPML, ADE, TF/SF · weryfikacja: tests/ + docs/VALIDATION.md')}</div>
   </div>`;
 }
 
