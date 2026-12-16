@@ -75,7 +75,7 @@ function init() {
   $('#viewKind').onchange = (e) => {
     state.settings.viewKind = e.target.value;
     const signed = ['Ez','Hx','Hy','Ex','Ey','Hz','phase','scattered'].includes(e.target.value);
-    state.settings.colormap = signed ? 'darkdiv' : 'viridis';
+    state.settings.colormap = signed ? 'darkdiv' : 'ember';
     $('#cmap').value = state.settings.colormap; field.setColormap(state.settings.colormap);
     drawLegend();
   };
@@ -603,7 +603,7 @@ function drawOverlay() {
   const s = state.scene;
   // obramowanie domeny
   const [ax, ay] = w2s(0, s.domain.H), [bx, by] = w2s(s.domain.W, 0);
-  ctx.strokeStyle = '#1d2c40'; ctx.lineWidth = 1;
+  ctx.strokeStyle = '#2e2e2e'; ctx.lineWidth = 1;
   ctx.strokeRect(ax, ay, bx - ax, by - ay);
 
   for (const o of s.objects) {
@@ -619,11 +619,11 @@ function drawOverlay() {
     // pierścień + krzyżyk: widoczne na każdym tle
     ctx.strokeStyle = '#000a'; ctx.lineWidth = 3.5;
     ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.stroke();
-    ctx.strokeStyle = '#f7b32b'; ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#ff9000'; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x - 2, y); ctx.moveTo(x + 2, y); ctx.lineTo(x + 9, y);
     ctx.moveTo(x, y - 9); ctx.lineTo(x, y - 2); ctx.moveTo(x, y + 2); ctx.lineTo(x, y + 9); ctx.stroke();
-    ctx.fillStyle = '#f7b32b'; ctx.font = 'bold 10px ui-monospace';
+    ctx.fillStyle = '#ff9000'; ctx.font = 'bold 10px ui-monospace';
     ctx.fillText(p.name || 'sonda', x + 10, y - 6);
   }
   drawScaleBar();
@@ -638,9 +638,9 @@ function drawScaleBar() {
   const nice = [0.25, 0.5, 1, 2, 5, 10, 20, 50].reduce((a, b) => (Math.abs(Math.log(b / nL)) < Math.abs(Math.log(a / nL)) ? b : a), 1);
   const px = nice * lam * state.view.scale;
   const x = W - px - 18, y = H - 22;
-  ctx.strokeStyle = '#8296b0'; ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#a89c95'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x, y); ctx.lineTo(x + px, y); ctx.lineTo(x + px, y - 4); ctx.stroke();
-  ctx.fillStyle = '#8296b0'; ctx.font = '10px ui-monospace';
+  ctx.fillStyle = '#a89c95'; ctx.font = '10px ui-monospace';
   ctx.fillText(`${nice}λ = ${(nice * lam * 1e9).toFixed(0)} nm`, x, y - 7);
 }
 
@@ -649,7 +649,7 @@ function drawObject(o, sel) {
     const c = Math.cos(o.rot || 0), sn = Math.sin(o.rot || 0);
     return w2s(o.x + lx * c - ly * sn, o.y + lx * sn + ly * c);
   });
-  const mat = o.__tensor ? { color: '#7cf' } : (MAT_BY_ID[o.material?.id] || { color: '#889' });
+  const mat = o.__tensor ? { color: '#ffb27a' } : (MAT_BY_ID[o.material?.id] || { color: '#8d7f76' });
   const traceShape = () => {
     ctx.beginPath();
     ctx.moveTo(pts[0][0], pts[0][1]);
@@ -658,14 +658,14 @@ function drawObject(o, sel) {
   };
   traceShape();
   const alpha = o.__tensor ? 0.22 : (MATERIAL_OPACITY[o.material?.id] ?? (o.material?.id === 'vacuum' ? 0.14 : 0.42));
-  ctx.fillStyle = hexA(mat.color || '#8899aa', alpha);
+  ctx.fillStyle = hexA(mat.color || '#a2948a', alpha);
   ctx.fill();
   // Kreskowanie dla (prawie) czarnych pochłaniaczy — inaczej czarny na czarnym.
   if (HATCH_MATERIALS.has(o.material?.id)) {
     ctx.save();
     traceShape();          // clip MUSI użyć ścieżki obiektu
     ctx.clip();
-    ctx.strokeStyle = 'rgba(150,180,205,0.30)';
+    ctx.strokeStyle = 'rgba(255,178,122,0.28)';
     ctx.lineWidth = 1;
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
@@ -690,7 +690,7 @@ function drawObject(o, sel) {
     ctx.stroke();
     ctx.restore();
   } else {
-    ctx.strokeStyle = sel ? '#4cc9f0' : hexA(mat.color || '#8899aa', 0.95);
+    ctx.strokeStyle = sel ? '#ff5a1a' : hexA(mat.color || '#a2948a', 0.95);
     ctx.lineWidth = sel ? 2 : 1.2;
     ctx.stroke();
   }
@@ -702,8 +702,8 @@ function drawObject(o, sel) {
     for (const [nm, hx, hy] of handlePoints(o)) {
       const [px, py] = w2s(hx, hy);
       const s = state.hoverHandle === nm ? 5 : 4;
-      ctx.fillStyle = state.hoverHandle === nm ? '#4cc9f0' : '#0b111c';
-      ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 1.5;
+      ctx.fillStyle = state.hoverHandle === nm ? '#ff5a1a' : '#1a1a1a';
+      ctx.strokeStyle = '#ff5a1a'; ctx.lineWidth = 1.5;
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(px - s, py - s, 2 * s, 2 * s, 1.5);
       else ctx.rect(px - s, py - s, 2 * s, 2 * s);
@@ -716,13 +716,13 @@ function drawObject(o, sel) {
     state.dimHits.push({ id: o.id, axis: 'w', ...rw });
     const rh = dimChip(htxt, x1 + 14, (y0 + y1) / 2, 'left', state.hoverDim === `h:${o.id}`);
     state.dimHits.push({ id: o.id, axis: 'h', ...rh });
-    ctx.fillStyle = '#8296b0'; ctx.font = '10px ui-monospace';
+    ctx.fillStyle = '#a89c95'; ctx.font = '10px ui-monospace';
     ctx.fillText(o.name || o.type, x0, y1 + 14);
   } else if (state.hover === o.id) {
-    ctx.fillStyle = '#4cc9f0'; ctx.font = '10.5px ui-monospace';
+    ctx.fillStyle = '#ff5a1a'; ctx.font = '10.5px ui-monospace';
     ctx.fillText(`${(o.w * 1e9).toFixed(0)} nm · ${(o.w / state.scene.lambda).toFixed(2)}λ`, x0, y0 - 6);
     ctx.fillText(`${(o.h * 1e9).toFixed(0)} nm · ${(o.h / state.scene.lambda).toFixed(2)}λ`, x1 + 5, (y0 + y1) / 2);
-    ctx.fillStyle = '#8296b0';
+    ctx.fillStyle = '#a89c95';
     ctx.fillText(o.name || o.type, x0, y1 + 12);
   }
 }
@@ -736,12 +736,12 @@ function dimChip(text, cx, cy, align = 'center', hot = false) {
   const y = cy - h / 2;
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(x, y, w, h, 4); else ctx.rect(x, y, w, h);
-  ctx.fillStyle = hot ? '#12303f' : '#0b111cdd';
+  ctx.fillStyle = hot ? '#3a2115' : '#1a1a1add';
   ctx.fill();
-  ctx.strokeStyle = hot ? '#4cc9f0' : '#24384f';
+  ctx.strokeStyle = hot ? '#ff5a1a' : '#4a4a4a';
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.fillStyle = hot ? '#9fe8ff' : '#6fd0f0';
+  ctx.fillStyle = hot ? '#ffc9a8' : '#ffb27a';
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x + 6, y + h / 2 + 0.5);
   ctx.textBaseline = 'alphabetic';
@@ -838,15 +838,15 @@ function drawScreen(o) {
       const I = Math.min(1, Math.sqrt(prof.I[k] / mx));
       const x = ax + nx * t, y = ay + ny * t;
       const L = 1 + 5 * I;
-      ctx.strokeStyle = `rgba(190,235,215,${(0.05 + 0.28 * I).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(255,214,170,${(0.05 + 0.28 * I).toFixed(3)})`;
       ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + px * L, y + py * L); ctx.stroke();
     }
   }
   // sama linia ekranu — grubsza, żeby było widać i łatwiej trafić
-  ctx.strokeStyle = 'rgba(61,220,151,0.55)'; ctx.lineWidth = 1.4;
+  ctx.strokeStyle = 'rgba(255,144,0,0.55)'; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-  ctx.fillStyle = 'rgba(120,200,165,0.7)'; ctx.font = '10px ui-monospace';
+  ctx.fillStyle = 'rgba(255,178,122,0.75)'; ctx.font = '10px ui-monospace';
   ctx.fillText('ekran', (ax + bx) / 2 + 7, (ay + by) / 2 + 3);
 }
 
@@ -854,19 +854,19 @@ function drawSource(src) {
   if (src.boxWorld) {
     const b = src.boxWorld;
     const [x0, y0] = w2s(b.x0, b.y1), [x1, y1] = w2s(b.x1, b.y0);
-    ctx.setLineDash([5, 4]); ctx.strokeStyle = '#f7b32b88'; ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = '#ff900088'; ctx.lineWidth = 1;
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); ctx.setLineDash([]);
     // strzałki kierunku
     const ang = (src.angle || 0) * Math.PI / 180;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    ctx.strokeStyle = '#f7b32b'; ctx.beginPath(); ctx.moveTo(cx - 20 * Math.cos(ang), cy + 20 * Math.sin(ang));
+    ctx.strokeStyle = '#ff9000'; ctx.beginPath(); ctx.moveTo(cx - 20 * Math.cos(ang), cy + 20 * Math.sin(ang));
     ctx.lineTo(cx + 20 * Math.cos(ang), cy - 20 * Math.sin(ang)); ctx.stroke();
-    ctx.fillStyle = '#f7b32b'; ctx.font = '10px ui-monospace';
+    ctx.fillStyle = '#ff9000'; ctx.font = '10px ui-monospace';
     ctx.fillText(`TF/SF θ=${(src.angle || 0).toFixed(0)}°`, x0 + 4, y0 - 4);
   } else if (src.ixWorld !== undefined) {
     const [x, y] = w2s(src.ixWorld, src.iyWorld);
-    ctx.strokeStyle = '#f7b32b'; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14); ctx.stroke();
-    ctx.fillStyle = '#f7b32b'; ctx.fillText('wiązka', x + 4, y + 4);
+    ctx.strokeStyle = '#ff9000'; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14); ctx.stroke();
+    ctx.fillStyle = '#ff9000'; ctx.fillText('wiązka', x + 4, y + 4);
   }
 }
 
@@ -1408,7 +1408,7 @@ function scenePanelHTML() {
   const s = state.scene;
   const items = s.objects.map((o, i) => {
     const mat = o.__tensor ? 'metamateriał' : (MAT_BY_ID[o.material?.id]?.name || o.material?.id || '—');
-    const col = o.__tensor ? '#7cf' : (MAT_BY_ID[o.material?.id]?.color || '#667');
+    const col = o.__tensor ? '#ffb27a' : (MAT_BY_ID[o.material?.id]?.color || '#7f726a');
     return `<div class="sceneItem ${state.selection === o.id ? 'sel' : ''}" data-id="${o.id}">
       <span class="dot" style="background:${col}"></span>
       <span class="nm" title="${o.name}">${o.name}</span>
@@ -1450,8 +1450,8 @@ function sourcePanelHTML() {
     ${rowHTML('szerokość', `<input id="srcBw" type="number" value="${src.wave?.bw ?? 0.5}" step="0.1" min="0.1" max="2">`)}
   </div>
   <div class="group"><div class="groupTitle">Preset widmowy (informacyjnie)</div>
-    <select id="specPreset" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:5px">${preset}</select>
-    <canvas id="specCanvas" width="300" height="54" style="width:100%;height:54px;margin-top:8px;border:1px solid var(--border);border-radius:6px;background:#080d15"></canvas>
+    <select id="specPreset" style="width:100%;background:#1a1a1a;border:1px solid var(--border);border-radius:6px;padding:5px">${preset}</select>
+    <canvas id="specCanvas" width="300" height="54" style="width:100%;height:54px;margin-top:8px;border:1px solid var(--border);border-radius:6px;background:#161616"></canvas>
     <div id="specInfo" class="hint"></div>
     <div class="row"><button class="btn" data-act="applySpecLambda">Ustaw λ = pik tego presetu</button></div>
   </div>
@@ -1470,7 +1470,7 @@ function sourcePanelHTML() {
       <div style="flex:1">
         ${rowHTML('kąt pol. [°]', `<input id="polAngle" type="range" min="0" max="180" value="0"><span class="val" id="polAngleV">0</span>`)}
         ${rowHTML('eliptyczność', `<input id="polChi" type="range" min="-45" max="45" value="0"><span class="val" id="polChiV">0</span>`)}
-        <select id="polPreset" style="width:100%;background:#0b111c;border:1px solid var(--border);border-radius:6px;padding:4px">
+        <select id="polPreset" style="width:100%;background:#1a1a1a;border:1px solid var(--border);border-radius:6px;padding:4px">
           ${Object.entries(POL_PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('')}
         </select>
       </div>
@@ -1627,7 +1627,7 @@ function numPanelHTML() {
   </div>
   <div class="group"><div class="groupTitle">Silnik</div>
     <div class="hint">Obliczenia: Web Worker (CPU), Float32Array fast path. WebGPU (compute shaders) jest w planie etapu 3 — wymaga osobnej ścieżki i autoweryfikacji względem CPU:</div>
-    <div class="hint mono" style="padding:6px;background:#0a1018;border:1px solid var(--border);border-radius:6px">cpu: ${(21e6 / 1e6).toFixed(0)} M komórek·krok/s (zmierzone)<br>gpu (szac.): ${(1.1e9 / 1e6).toFixed(0)} M komórek·krok/s</div>
+    <div class="hint mono" style="padding:6px;background:#1a1a1a;border:1px solid var(--border);border-radius:6px">cpu: ${(21e6 / 1e6).toFixed(0)} M komórek·krok/s (zmierzone)<br>gpu (szac.): ${(1.1e9 / 1e6).toFixed(0)} M komórek·krok/s</div>
   </div>`;
 }
 
@@ -1760,7 +1760,7 @@ function drawPoincare() {
   if (!c) return;
   const g = c.getContext('2d');
   g.clearRect(0, 0, 150, 150);
-  g.strokeStyle = '#1e2a3d'; g.lineWidth = 1;
+  g.strokeStyle = '#353535'; g.lineWidth = 1;
   g.beginPath(); g.arc(75, 75, 58, 0, 7); g.stroke();
   g.beginPath(); g.ellipse(75, 75, 58, 20, 0, 0, 7); g.stroke();
   g.beginPath(); g.moveTo(17, 75); g.lineTo(133, 75); g.moveTo(75, 17); g.lineTo(75, 133); g.stroke();
@@ -1770,8 +1770,8 @@ function drawPoincare() {
   const st = stokes(j);
   const p = poincarePoint(st);
   const x = 75 + 58 * p.x, y = 75 - 58 * p.z;
-  g.fillStyle = '#4cc9f0'; g.beginPath(); g.arc(Math.max(18, Math.min(132, x)), Math.max(18, Math.min(132, y)), 5, 0, 7); g.fill();
-  g.fillStyle = '#8296b0'; g.font = '9px ui-monospace';
+  g.fillStyle = '#ff5a1a'; g.beginPath(); g.arc(Math.max(18, Math.min(132, x)), Math.max(18, Math.min(132, y)), 5, 0, 7); g.fill();
+  g.fillStyle = '#a89c95'; g.font = '9px ui-monospace';
   g.fillText('S1', 120, 84); g.fillText('S3', 78, 22);
   const info = document.getElementById('polInfo');
   const e = ellipseFromStokes(st);
@@ -1783,7 +1783,7 @@ function drawSpectrum(key) {
   if (!c) return;
   const g = c.getContext('2d');
   const W = c.width, H = c.height;
-  g.fillStyle = '#080d15'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#161616'; g.fillRect(0, 0, W, H);
   const spec = presetSpectrum(key || 'sun');
   if (!spec) return;
   const samp = spec.samples(160);
@@ -1797,7 +1797,7 @@ function drawSpectrum(key) {
     g.fillStyle = `rgba(${r * 255 | 0},${gg * 255 | 0},${b * 255 | 0},0.18)`;
     g.fillRect(x, 0, 1, H);
   }
-  g.strokeStyle = '#4cc9f0'; g.beginPath();
+  g.strokeStyle = '#ff5a1a'; g.beginPath();
   for (let x = 0; x < W; x++) {
     const lam = lo + (hi - lo) * (x / W);
     let w = 0;
@@ -2068,8 +2068,8 @@ function paintProbeChart(msg) {
   const h1 = list[1] ? list[1].history.slice(-560) : null;
   const n = h.length;
   const chart = new Chart(c, { padding: 40 });
-  const series = [{ x: Array.from(h, (_, i) => i * (msg.dt || 1)), y: Array.from(h), color: '#4cc9f0', label: list[0].name || 'sonda 1' }];
-  if (h1) series.push({ x: Array.from(h1, (_, i) => i * (msg.dt || 1)), y: Array.from(h1), color: '#f7b32b', label: list[1].name || 'sonda 2' });
+  const series = [{ x: Array.from(h, (_, i) => i * (msg.dt || 1)), y: Array.from(h), color: '#ff5a1a', label: list[0].name || 'sonda 1' }];
+  if (h1) series.push({ x: Array.from(h1, (_, i) => i * (msg.dt || 1)), y: Array.from(h1), color: '#ff9000', label: list[1].name || 'sonda 2' });
   chart.plot(series, { xLabel: 't (jedn. siatki)', yLabel: 'pole' });
   const fc = document.getElementById('fftChart');
   if (fc && n > 64) {
@@ -2084,7 +2084,7 @@ function paintProbeChart(msg) {
     fft(re, im);
     const xs = [], ys = [];
     for (let i = 1; i < N / 2; i++) { xs.push(i / (N * (msg.dt || 1))); ys.push(Math.hypot(re[i], im[i])); }
-    new Chart(fc, { padding: 40 }).plot([{ x: xs, y: ys, color: '#f7b32b', label: '|FFT|' }], { xLabel: 'f (1/komórkę)', yLabel: 'amplituda' });
+    new Chart(fc, { padding: 40 }).plot([{ x: xs, y: ys, color: '#ff9000', label: '|FFT|' }], { xLabel: 'f (1/komórkę)', yLabel: 'amplituda' });
   }
 }
 
@@ -2096,7 +2096,7 @@ function drawScreenChart(o) {
   const mx = pr.max || 1;
   const xs = Array.from({ length: pr.n }, (_, k) => k / (pr.n - 1));
   const ys = Array.from(pr.I, (v) => v / mx);
-  new Chart(c, { padding: 40 }).plot([{ x: xs, y: ys, color: '#3ddc97', label: '|E|²' }],
+  new Chart(c, { padding: 40 }).plot([{ x: xs, y: ys, color: '#36d88e', label: '|E|²' }],
     { xLabel: 'pozycja na ekranie →', yLabel: 'I / I_max' });
 }
 
@@ -2109,7 +2109,7 @@ function drawHeatChart(o) {
   const th = arealHeatCapacity(o);
   const A = Math.max(1e-18, o.w * o.h);
   const seriesP = { x: hist.map((p) => p.t), y: hist.map((p) => p.p), color: '#ff9f68', label: 'P̄' };
-  const seriesT = { x: hist.map((p) => p.t), y: hist.map((p) => p.e / (th.CA * A)), color: '#f7b32b', label: 'ΔT (wzgl.)' };
+  const seriesT = { x: hist.map((p) => p.t), y: hist.map((p) => p.e / (th.CA * A)), color: '#ff9000', label: 'ΔT (wzgl.)' };
   new Chart(c, { padding: 40 }).plot([seriesP, seriesT], { xLabel: 't (jedn. siatki)', yLabel: 'P̄ , ΔT' });
 }
 
@@ -2120,7 +2120,7 @@ function drawPatternChart() {
   const phi = state.metrics?.phi;
   if (!pat || !phi) return;
   const ys = pat.map((v) => 10 * Math.log10(Math.max(v, 1e-20)));
-  new Chart(c, { padding: 32 }).plot([{ x: phi, y: ys, color: '#4cc9f0', label: 'dσ/dφ' }], { xLabel: 'φ [°]', yLabel: 'dB' });
+  new Chart(c, { padding: 32 }).plot([{ x: phi, y: ys, color: '#ff5a1a', label: 'dσ/dφ' }], { xLabel: 'φ [°]', yLabel: 'dB' });
 }
 
 // ---------------------------------------------------------------- HUD / modal
