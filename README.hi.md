@@ -5,6 +5,8 @@
 
 लेखक: **Łukasz Wyporek** · संपर्क: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) · वेबसाइट: [lukashp.pl](https://lukashp.pl)
 
+रिपॉज़िटरी: [github.com/Elektronix-LTD/LukasLightSimulator](https://github.com/Elektronix-LTD/LukasLightSimulator)
+
 यह रे-ट्रेसिंग या इंद्रधनुष एनिमेशन नहीं है। मैक्सवेल समीकरण समय-क्षेत्र में हल किए जाते हैं:
 संचरण, परावर्तन, अपवर्तन, विवर्तन, व्यतिकरण, अनुनाद, पदार्थ का विक्षेपण और रूपांतरण प्रकाशिकी (क्लोक)।
 स्क्रीन पर रंग वास्तविक E/M क्षेत्र है, कोई ग्राफ़िक प्रभाव नहीं।

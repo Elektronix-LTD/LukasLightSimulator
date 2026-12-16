@@ -5,6 +5,8 @@ Versiune: vezi antetul aplicației (crește la fiecare commit).
 
 Autor: **Łukasz Wyporek** · contact: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) · site: [lukashp.pl](https://lukashp.pl)
 
+Repository: [github.com/Elektronix-LTD/LukasLightSimulator](https://github.com/Elektronix-LTD/LukasLightSimulator)
+
 Nu este ray tracing și nici o animație curcubeu. Ecuațiile Maxwell sunt rezolvate în domeniul timpului:
 propagare, reflexie, refracție, difracție, interferență, rezonanțe, dispersie de material și optică
 transformativă (mantale). Culoarea de pe ecran este câmpul E/M real.

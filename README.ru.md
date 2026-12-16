@@ -7,6 +7,8 @@
 
 Автор: **Łukasz Wyporek** · контакт: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) · сайт: [lukashp.pl](https://lukashp.pl)
 
+Репозиторий: [github.com/Elektronix-LTD/LukasLightSimulator](https://github.com/Elektronix-LTD/LukasLightSimulator)
+
 Это не трассировка лучей и не радужная анимация. Уравнения Максвелла решаются во временной области:
 распространение, отражение, преломление, дифракция, интерференция, резонансы, дисперсия материалов
 и трансформационная оптика (плащи). Цвет на экране - настоящее поле E/M, а не графический эффект.

@@ -5,6 +5,8 @@ Versión: ver la cabecera de la aplicación (se incrementa con cada commit).
 
 Autor: **Łukasz Wyporek** · contacto: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) · sitio: [lukashp.pl](https://lukashp.pl)
 
+Repositorio: [github.com/Elektronix-LTD/LukasLightSimulator](https://github.com/Elektronix-LTD/LukasLightSimulator)
+
 No es ray tracing ni una animación de arcoíris. Se resuelven las ecuaciones de Maxwell en el dominio
 del tiempo: propagación, reflexión, refracción, difracción, interferencia, resonancias, dispersión de
 materiales y óptica de transformación (capas). El color en pantalla es el campo E/M real.

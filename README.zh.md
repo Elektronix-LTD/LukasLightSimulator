@@ -5,6 +5,8 @@
 
 作者：**Łukasz Wyporek** · 联系方式：[lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) · 网站：[lukashp.pl](https://lukashp.pl)
 
+代码仓库: [github.com/Elektronix-LTD/LukasLightSimulator](https://github.com/Elektronix-LTD/LukasLightSimulator)
+
 这不是光线追踪，也不是彩虹动画。程序在时域求解麦克斯韦方程：传播、反射、折射、衍射、干涉、
 共振、材料色散以及变换光学（隐身斗篷）。屏幕上的颜色是真实的 E/M 场，而不是图形特效。
 

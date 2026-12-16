@@ -5,6 +5,8 @@ Wersja w aplikacji: patrz nagłówek (numer podnosi się przy każdej zmianie).
 
 Autor: **Łukasz Wyporek** · kontakt: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) · strona: [lukashp.pl](https://lukashp.pl)
 
+Repozytorium: [github.com/Elektronix-LTD/LukasLightSimulator](https://github.com/Elektronix-LTD/LukasLightSimulator)
+
 To nie jest "ray tracing" ani animacja tęczy. Liczone są równania Maxwella w dziedzinie czasu:
 propagacja, odbicie, załamanie, dyfrakcja, interferencja, rezonanse, dyspersja materiałowa
 i optyka transformacyjna (płaszcze). Kolor na ekranie to prawdziwe pole E/M, nie efekt graficzny.

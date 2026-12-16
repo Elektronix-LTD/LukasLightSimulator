@@ -7,6 +7,8 @@ Documentation languages: **EN** (this file) · [PL](README.pl.md) · [ES](README
 
 Author: **Łukasz Wyporek** · contact: [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) · website: [lukashp.pl](https://lukashp.pl)
 
+Repository: [github.com/Elektronix-LTD/LukasLightSimulator](https://github.com/Elektronix-LTD/LukasLightSimulator)
+
 This is not ray tracing or a rainbow animation. Maxwell's equations are solved in the time domain:
 propagation, reflection, refraction, diffraction, interference, resonances, material dispersion and
 transformation optics (cloaks). The colour on screen is the real E/M field, not a graphic effect.
