@@ -53,6 +53,7 @@ const state = {
   multi: { sum: null, maps: [], plan: [], running: false, done: 0, elapsed: 0 },
   keys: new Set(),
   userActed: false,   // czy użytkownik już wcisnął Start/krok (blokuje autostart)
+  savedSnapshot: null, // JSON sceny w chwili ostatniego zapisu/wczytania (do wykrywania zmian)
   dimHits: [],      // klikalne etykiety wymiarów (px ekranu)
   hoverDim: null,
   hoverHandle: null,
@@ -129,6 +130,8 @@ function init() {
   }
   initHelp();
   $('#btnNew').onclick = newSimulation;
+  $('#btnLogo').onclick = () => newSimulation();
+  $('#btnLogo').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); newSimulation(); } };
   setupWorker();
   setupMouse();
   window.addEventListener('resize', onResize);
@@ -148,6 +151,7 @@ function init() {
   // Autostart: po otwarciu strony symulacja od razu rusza (zachęta dla nowych).
   // Czekamy na zakończenie 'build', żeby nie wysyłać kroków przed solverem.
   boot.then(() => {
+    markSaved();          // scena startowa jest punktem odniesienia dla 'niezapisane zmiany'
     setTimeout(() => {
       if (state.userActed || state.playing || state.busy || state.measuring) return;
       state.playing = true;
@@ -455,20 +459,71 @@ function buildOpenMenu() {
   $('#btnOpen').onclick = (e) => { e.stopPropagation(); wrap.classList.toggle('pinned'); };
 }
 
+// ---------------------------------------------------------------- niezapisane zmiany
+/** Sygnatura sceny do wykrywania zmian (bez pól runtime, np. _profile). */
+function sceneSignature() {
+  try { return JSON.stringify(state.scene.toJSON()); } catch { return ''; }
+}
+function markSaved() { state.savedSnapshot = sceneSignature(); }
+function hasUnsavedChanges() {
+  return state.savedSnapshot != null && sceneSignature() !== state.savedSnapshot;
+}
+function hasSceneContent() {
+  const s = state.scene;
+  return s.objects.length > 0 || s.sources.length > 0 || s.probes.length > 0
+    || !!state.metrics || !!state.abResult || !!(state.multi && state.multi.sum);
+}
+
+/** Nowa symulacja: pyta o zapis, jeśli są niezapisane zmiany. */
 function newSimulation() {
+  if (state.measuring) { hud('Trwa pomiar — poczekaj na jego zakończenie.', 'err'); return; }
+  // zatrzymaj bieżący bieg, żeby pytanie nie wisiało w trakcie liczenia
+  state.playing = false;
+  $('#btnPlay').textContent = '▶';
+  const dirty = hasUnsavedChanges();
+  const content = hasSceneContent();
+  if (!content && !dirty) { doNewSimulation(); return; }
+
+  showModal(`
+    <div class="aboutBox">
+      <h3>Nowa symulacja</h3>
+      <p class="hint">Nowa symulacja <b>wyczyści obiekty, źródła, sondy i wyniki pomiarów</b>.
+        Pola wystartują od t = 0, a siatka zostanie przebudowana pod bieżącą λ.</p>
+      ${dirty
+        ? `<p class="warnBox">Masz <b>niezapisane zmiany</b> w scenie.</p>
+           <p class="hint">Zapisać je jako projekt (plik .json) przed wyczyszczeniem?</p>`
+        : '<p class="hint">Scena nie ma niezapisanych zmian — możesz bezpiecznie wyczyścić.</p>'}
+      <div class="modalActions">
+        ${dirty ? '<button class="btn" id="nsSave">Zapisz projekt i wyczyść</button>' : ''}
+        <button class="btn warn" id="nsClear">Wyczyść bez zapisu</button>
+        <button class="btn" id="nsCancel">Anuluj</button>
+      </div>
+    </div>`);
+
+  const close = () => $('#modal').classList.add('hidden');
+  $('#modalClose').style.visibility = 'hidden';   // w tym dialogu 'Anuluj' wystarczy
+  $('#nsCancel').onclick = close;
+  $('#nsClear').onclick = () => { close(); doNewSimulation(); };
+  const save = $('#nsSave');
+  if (save) save.onclick = () => { close(); saveProject(); doNewSimulation(); };
+}
+
+/** Właściwe czyszczenie (bez pytania). */
+async function doNewSimulation() {
+  for (let i = 0; i < 40 && state.busy; i++) await new Promise((r) => setTimeout(r, 50));
   const sc = state.scene;
-  const busy = sc.objects.length || sc.sources.length || sc.probes.length;
-  if (busy && !confirm('Nowa symulacja — usunąć wszystkie obiekty, źródła i sondy?')) return;
   const lam = sc.lambda;
   state.scene = new Scene();
   state.scene.lambda = lam;
   state.scene.domain = { W: 24 * lam, H: 16 * lam };
   state.selection = null; state.hover = null; state.hoverDim = null; state.hoverHandle = null;
   state.metrics = null; state.abResult = null;
+  state.multi = { sum: null, maps: [], plan: [], running: false, done: 0, elapsed: 0 };
   state.playing = false; $('#btnPlay').textContent = '▶';
   state.stats.steps = 0; state.stats.t = 0;
   $('#roStep').textContent = '0'; $('#roTime').textContent = '0';
   fitView(); rebuild(); drawOverlay(); renderPanel();
+  markSaved();   // pusta scena = punkt odniesienia (czysto)
   hud('Nowa, pusta symulacja. Dodaj źródło (S) i obiekty (+).', 'info');
 }
 
@@ -2156,7 +2211,11 @@ function drawHud(warnings) {
     $('#hud').appendChild(el);
   }
 }
-function showModal(html) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function showModal(html) {
+  $('#modalBody').innerHTML = html;
+  $('#modal').classList.remove('hidden');
+  const c = $('#modalClose'); if (c) c.style.visibility = '';   // domyślnie widoczny
+}
 $('#modalClose') && ($('#modalClose').onclick = () => $('#modal').classList.add('hidden'));
 $('#modal') && ($('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.add('hidden'); });
 
@@ -2229,6 +2288,7 @@ function saveProject() {
   a.href = URL.createObjectURL(blob);
   a.download = `lukas_light_simulator_project_${Date.now()}.json`;
   a.click(); URL.revokeObjectURL(a.href);
+  markSaved();
 }
 function loadProject(e) {
   const f = e.target.files[0];
@@ -2242,6 +2302,7 @@ function loadProject(e) {
       $('#lambda').value = (state.scene.lambda * 1e9).toFixed(1);
       $('#lambdaUnit').value = 'nm';
       fitView(); rebuild(); drawOverlay(); updateLambdaInfo();
+      markSaved();
       hud('Projekt wczytany.', 'info');
     } catch (err) { hud('Błąd wczytywania: ' + err.message, 'err'); }
   };

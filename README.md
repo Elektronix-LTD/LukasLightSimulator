@@ -72,6 +72,7 @@ python -m http.server 8123
 ## Interfejs
 
 - **Lewy pasek**: nowa symulacja, folder scen, `+` (dodaj obiekt), źródło, **Detektory** (sonda pola + ekran obserwacyjny), **A/B**, informacje.
+- **Klik w ikonę aplikacji** (fale → pryzmat, lewy górny róg) = **Nowa symulacja**. Jeśli scena ma niezapisane zmiany, pojawia się pytanie: *zapisz projekt i wyczyść*, *wyczyść bez zapisu* albo *anuluj*.
 - **Płótno**: kolor = wybrana wielkość pola; na wierzchu obiekty, wymiary, sondy, ekran.
 - **Prawy panel**: karty *Scena*, *Źródło*, *Materiał*, *Metryki*, *Numeryka*.
 - **Dolny pasek**: Start/Pauza, krok, reset, prędkość, odczyty (krok, t, Δt, λ/kom.), eksport PNG, zapis/wczytanie projektu.

@@ -55,7 +55,11 @@ export class Scene {
 /** Obiekty z tensorField nie są serializowalne — zapisujemy tylko parametry i odtwarzamy. */
 function serializeObject(o) {
   const { tensorField, ...rest } = o;
-  return JSON.parse(JSON.stringify(rest));
+  const clean = {};
+  // pola runtime (np. _profile ekranu) nie należą do projektu — i psułyby
+  // wykrywanie 'niezapisanych zmian' (zmieniają się przy każdym pomiarze)
+  for (const k of Object.keys(rest)) if (!k.startsWith('_')) clean[k] = rest[k];
+  return JSON.parse(JSON.stringify(clean));
 }
 function deserializeObject(o) {
   if (o.cloak?.kind === 'pendry') return makeCylinderCloak(o.cloak);
