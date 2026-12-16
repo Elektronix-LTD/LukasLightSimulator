@@ -73,6 +73,8 @@ const state = {
   dimHits: [],      // klikalne etykiety wymiarów (px ekranu)
   hoverDim: null,
   hoverHandle: null,
+  hoverRot: false,
+  rotHandle: null,
 };
 
 let field, worker, ov, ctx, glc;
@@ -856,6 +858,7 @@ function drawOverlay() {
   const W = ov.width, H = ov.height;
   ctx.clearRect(0, 0, W, H);
   state.dimHits = [];
+  state.rotHandle = null;
   const s = state.scene;
   // obramowanie domeny
   const [ax, ay] = w2s(0, s.domain.H), [bx, by] = w2s(s.domain.W, 0);
@@ -976,6 +979,27 @@ function drawObject(o, sel) {
     state.dimHits.push({ id: o.id, axis: 'w', ...rw });
     const rh = dimChip(htxt, x1 + 14, (y0 + y1) / 2, 'left', state.hoverDim === `h:${o.id}`);
     state.dimHits.push({ id: o.id, axis: 'h', ...rh });
+    // Uchwyt obrotu — poza prawym górnym narożnikiem zaznaczenia.
+    if (!o.isProbe) {
+      const rx = Math.min(ov.width - 12, x1 + 18), ry = Math.max(12, y0 - 18);
+      state.rotHandle = { x: rx, y: ry, r: 10, id: o.id };
+      ctx.save();
+      ctx.strokeStyle = rgbaOf(fAcc(), 0.55);
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(x1, y0); ctx.lineTo(rx, ry); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(rx, ry, 8, 0, Math.PI * 2);
+      ctx.fillStyle = state.hoverRot ? rgbaOf(fAcc(), 0.30) : rgbaOf(fText(), 0.14);
+      ctx.fill();
+      ctx.strokeStyle = fAcc(); ctx.lineWidth = 1.5; ctx.stroke();
+      // symbol obrotu (łuk + grot)
+      ctx.strokeStyle = fText(); ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(rx, ry, 4.4, -Math.PI * 0.85, Math.PI * 0.55); ctx.stroke();
+      const ex = rx + 4.4 * Math.cos(Math.PI * 0.55), ey = ry + 4.4 * Math.sin(Math.PI * 0.55);
+      ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - 3.2, ey - 1.4); ctx.lineTo(ex - 1.0, ey - 3.4); ctx.stroke();
+      ctx.restore();
+    }
     ctx.fillStyle = fText(); ctx.font = '10px ui-monospace';
     ctx.fillText(tr(o.name || o.type), x0, y1 + 14);
   } else if (state.hover === o.id) {
@@ -1188,10 +1212,24 @@ function setupMouse() {
       // trafiono obiekt -> normalne zaznaczanie/przesuwanie
     }
     if (state.tool === 'select' || state.tool === 'screen') {
-      // 0) klik w etykietę wymiaru -> edycja inline
+      // 0) uchwyt obrotu (poza prawym górnym narożnikiem zaznaczenia)
+      if (rotUnderPointer(e.offsetX, e.offsetY)) {
+        const o = state.scene.byId(state.selection);
+        if (o && !o.locked && !o.hidden) {
+          state.drag = {
+            id: o.id, mode: 'rotate',
+            cx: o.x, cy: o.y,
+            a0: Math.atan2(wy - o.y, wx - o.x),
+            r0: o.rot || 0,
+          };
+          ov.style.cursor = 'grabbing';
+          return;
+        }
+      }
+      // 1) klik w etykietę wymiaru -> edycja inline
       const dim = dimUnderPointer(e.offsetX, e.offsetY);
       if (dim) { startDimEdit(dim); return; }
-      // 1) uchwyt zaznaczonego obiektu ma priorytet (tak jak w edytorach wektorowych)
+      // 2) uchwyt zaznaczonego obiektu ma priorytet (tak jak w edytorach wektorowych)
       const hSel = handleUnderPointer(e.offsetX, e.offsetY);
       if (hSel) {
         const o = state.scene.byId(state.selection);
@@ -1236,7 +1274,11 @@ function setupMouse() {
       const o = state.scene.byId(state.drag.id);
       if (!o) return;
       let dx = wx - state.drag.startX, dy = wy - state.drag.startY;
-      if (state.drag.mode === 'move') {
+      if (state.drag.mode === 'rotate') {
+        let a = Math.atan2(wy - state.drag.cy, wx - state.drag.cx) - state.drag.a0 + state.drag.r0;
+        if (e.shiftKey) a = Math.round(a / (Math.PI / 12)) * (Math.PI / 12);  // skok 15°
+        o.rot = a;
+      } else if (state.drag.mode === 'move') {
         if (state.keys.has('x')) dy = 0;   // blokada osi
         if (state.keys.has('y')) dx = 0;
         o.x = state.drag.o0.x + dx; o.y = state.drag.o0.y + dy;
@@ -1248,7 +1290,13 @@ function setupMouse() {
       // bo kilkadziesiąt zmian ε w trakcie ruchu fali powodowało artefakty.
       return;
     }
-    // hover: etykieta wymiaru > uchwyt > obiekt > tło
+    // hover: uchwyt obrotu > etykieta wymiaru > uchwyt > obiekt > tło
+    if (rotUnderPointer(e.offsetX, e.offsetY)) {
+      if (!state.hoverRot) { state.hoverRot = true; drawOverlay(); }
+      ov.style.cursor = 'grab';
+      return;
+    }
+    if (state.hoverRot) { state.hoverRot = false; drawOverlay(); }
     const dim = dimUnderPointer(e.offsetX, e.offsetY);
     if (dim) {
       const key = `${dim.axis}:${dim.id}`;
@@ -1276,6 +1324,17 @@ function setupMouse() {
       state.drag = null;
       ov.style.cursor = 'default';
       const o = state.scene.byId(dr.id);
+      if (dr.mode === 'rotate') {
+        state.hoverRot = false;
+        if (o) {
+          o.rot = normRot(o.rot || 0);
+          rebuild();          // obrót zmienia mapę materiałów — pełna przebudowa
+          clearFieldView();
+          drawOverlay(); renderPanel();
+        }
+        pan = null;
+        return;
+      }
       if (o && o.isProbe) { syncProbes(); drawOverlay(); renderPanel(); pan = null; return; }
       // JEDNA zmiana geometrii — dopiero po upuszczeniu (bez resetu pól).
       // Gdy obiekt ma ADE/szyk — pełny rebuild (lista komórek dyspersji się zmienia).
@@ -1323,6 +1382,19 @@ function handleUnderPointer(sx, sy) {
     if (Math.abs(px - sx) <= 9 && Math.abs(py - sy) <= 9) return nm;
   }
   return null;
+}
+
+/** Kąt w zakresie (-180°, 180°]. */
+function normRot(a) {
+  const t = Math.PI * 2;
+  return ((a + Math.PI) % t + t) % t - Math.PI;
+}
+
+function rotUnderPointer(sx, sy) {
+  const h = state.rotHandle;
+  if (!h) return false;
+  const dx = sx - h.x, dy = sy - h.y;
+  return dx * dx + dy * dy <= (h.r + 2) * (h.r + 2);
 }
 
 /**
@@ -1987,7 +2059,14 @@ function bindPanel() {
   on('objName', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.name = e.target.value; drawOverlay(); renderPanel(); } });
   on('objW', 'change', (e) => { const o = s.byId(state.selection); if (o) commitGeometry(o, () => { o.w = +e.target.value * 1e-9; }); });
   on('objH', 'change', (e) => { const o = s.byId(state.selection); if (o) commitGeometry(o, () => { o.h = +e.target.value * 1e-9; }); });
-  on('objRot', 'change', (e) => { const o = s.byId(state.selection); if (o) { o.rot = (+e.target.value * Math.PI) / 180; rebuild(); drawOverlay(); } });
+  on('objRot', 'change', (e) => {
+    const o = s.byId(state.selection);
+    if (!o) return;
+    o.rot = normRot((+e.target.value * Math.PI) / 180);
+    rebuild();
+    clearFieldView();
+    drawOverlay(); renderPanel();
+  });
   on('matSel', 'change', (e) => {
     const o = s.byId(state.selection);
     if (!o) return;
