@@ -569,15 +569,18 @@ export class FDTD2D {
         break;
       }
       case 'dftAmp': {
+        // FAZOR = 2*DFT/count — bez tego skala to liczba kroków (~1000), nie amplituda
         const d = this.dfts.find((x) => x.comp === opts.comp) || this.dfts[0];
         if (!d) { out.fill(0); break; }
-        for (let p = 0; p < n; p++) out[p] = Math.hypot(d.re[p], d.im[p]);
+        const ph2 = 2 / Math.max(1, d.count);
+        for (let p = 0; p < n; p++) out[p] = Math.hypot(d.re[p], d.im[p]) * ph2;
         break;
       }
       case 'dftRe': {
         const d = this.dfts.find((x) => x.comp === opts.comp) || this.dfts[0];
         if (!d) { out.fill(0); break; }
-        out.set(d.re);
+        const ph2 = 2 / Math.max(1, d.count);
+        for (let p = 0; p < n; p++) out[p] = d.re[p] * ph2;
         break;
       }
       default: out.set(this.ez);
