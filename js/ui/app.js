@@ -5,7 +5,7 @@
 import { Scene, PRESETS, buildPreset, planeWaveSource, beamSource, newId } from './scene.js';
 import { FieldView } from '../render/fieldview.js';
 import { COLORMAPS, buildLUT } from '../render/colormaps.js';
-import { Chart, fft } from '../render/chart.js';
+import { Chart, fft, setChartTheme } from '../render/chart.js';
 import { buildGridMaterialMap, buildMaterialPatch } from '../physics/grid.js';
 import { preflight, memory2D, recommendGrid } from '../physics/estimator.js';
 import { CODATA, freqFromLambda, photonEnergyEv, bandName, isVisible, formatLength } from '../core/constants.js';
@@ -27,6 +27,10 @@ const $$ = (s) => Array.from(document.querySelectorAll(s));
 /** Kolory rysowania — aktualizowane przez applyTheme() (patrz themes.js). */
 let SKIN = { ..._skin };
 /** hex -> rgba() (kolory z themes.js są zawsze heksami) */
+const fText = () => SKIN.fText || SKIN.dim;
+const fAcc = () => SKIN.fAccent || SKIN.accent;
+const fInfo = () => SKIN.fInfo || SKIN.info;
+
 const rgbaOf = (hex, a) => {
   const h = hex.replace('#', '');
   const hh = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
@@ -785,7 +789,7 @@ function drawOverlay() {
   for (const p of s.probes) {
     const [x, y] = w2s(p.x, p.y);
     if (state.selection === p.id) {
-      ctx.strokeStyle = SKIN.accent; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = fAcc(); ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
       ctx.beginPath(); ctx.arc(x, y, 10, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     }
     // pierścień + krzyżyk: widoczne na każdym tle
@@ -810,9 +814,9 @@ function drawScaleBar() {
   const nice = [0.25, 0.5, 1, 2, 5, 10, 20, 50].reduce((a, b) => (Math.abs(Math.log(b / nL)) < Math.abs(Math.log(a / nL)) ? b : a), 1);
   const px = nice * lam * state.view.scale;
   const x = W - px - 18, y = H - 22;
-  ctx.strokeStyle = SKIN.dim; ctx.lineWidth = 1.5;
+  ctx.strokeStyle = fText(); ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x, y); ctx.lineTo(x + px, y); ctx.lineTo(x + px, y - 4); ctx.stroke();
-  ctx.fillStyle = SKIN.dim; ctx.font = '10px ui-monospace';
+  ctx.fillStyle = fText(); ctx.font = '10px ui-monospace';
   ctx.fillText(`${nice}λ = ${(nice * lam * 1e9).toFixed(0)} nm`, x, y - 7);
 }
 
@@ -862,7 +866,7 @@ function drawObject(o, sel) {
     ctx.stroke();
     ctx.restore();
   } else {
-    ctx.strokeStyle = sel ? SKIN.accent : hexA(mat.color || SKIN.dim, 0.95);
+    ctx.strokeStyle = sel ? fAcc() : hexA(mat.color || SKIN.dim, 0.95);
     ctx.lineWidth = sel ? 2 : 1.2;
     ctx.stroke();
   }
@@ -875,7 +879,7 @@ function drawObject(o, sel) {
       const [px, py] = w2s(hx, hy);
       const s = state.hoverHandle === nm ? 5 : 4;
       ctx.fillStyle = state.hoverHandle === nm ? SKIN.accent : SKIN.stage;
-      ctx.strokeStyle = SKIN.accent; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = fAcc(); ctx.lineWidth = 1.5;
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(px - s, py - s, 2 * s, 2 * s, 1.5);
       else ctx.rect(px - s, py - s, 2 * s, 2 * s);
@@ -888,7 +892,7 @@ function drawObject(o, sel) {
     state.dimHits.push({ id: o.id, axis: 'w', ...rw });
     const rh = dimChip(htxt, x1 + 14, (y0 + y1) / 2, 'left', state.hoverDim === `h:${o.id}`);
     state.dimHits.push({ id: o.id, axis: 'h', ...rh });
-    ctx.fillStyle = SKIN.dim; ctx.font = '10px ui-monospace';
+    ctx.fillStyle = fText(); ctx.font = '10px ui-monospace';
     ctx.fillText(o.name || o.type, x0, y1 + 14);
   } else if (state.hover === o.id) {
     ctx.fillStyle = SKIN.accent; ctx.font = '10.5px ui-monospace';
@@ -908,12 +912,12 @@ function dimChip(text, cx, cy, align = 'center', hot = false) {
   const y = cy - h / 2;
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(x, y, w, h, 4); else ctx.rect(x, y, w, h);
-  ctx.fillStyle = hot ? '#3a2115' : '#1a1a1add';
+  ctx.fillStyle = hot ? rgbaOf(fAcc(), 0.28) : rgbaOf(fText(), 0.14);
   ctx.fill();
-  ctx.strokeStyle = hot ? SKIN.accent : SKIN.border2;
+  ctx.strokeStyle = hot ? fAcc() : rgbaOf(fText(), 0.55);
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.fillStyle = hot ? SKIN.accentSoft : SKIN.accentLight;
+  ctx.fillStyle = hot ? fText() : fText();
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x + 6, y + h / 2 + 0.5);
   ctx.textBaseline = 'alphabetic';
@@ -1010,15 +1014,15 @@ function drawScreen(o) {
       const I = Math.min(1, Math.sqrt(prof.I[k] / mx));
       const x = ax + nx * t, y = ay + ny * t;
       const L = 1 + 5 * I;
-      ctx.strokeStyle = rgbaOf(SKIN.info, (0.05 + 0.30 * I).toFixed(3));
+      ctx.strokeStyle = rgbaOf(fInfo(), (0.05 + 0.30 * I).toFixed(3));
       ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + px * L, y + py * L); ctx.stroke();
     }
   }
   // sama linia ekranu — grubsza, żeby było widać i łatwiej trafić
-  ctx.strokeStyle = rgbaOf(SKIN.info, 0.65); ctx.lineWidth = 1.4;
+  ctx.strokeStyle = rgbaOf(fInfo(), 0.65); ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-  ctx.fillStyle = rgbaOf(SKIN.infoText, 0.8); ctx.font = '10px ui-monospace';
+  ctx.fillStyle = rgbaOf(fText(), 0.9); ctx.font = '10px ui-monospace';
   ctx.fillText('ekran', (ax + bx) / 2 + 7, (ay + by) / 2 + 3);
 }
 
@@ -1985,7 +1989,7 @@ function drawSpectrum(key) {
   if (!c) return;
   const g = c.getContext('2d');
   const W = c.width, H = c.height;
-  g.fillStyle = '#161616'; g.fillRect(0, 0, W, H);
+  g.fillStyle = rgbaOf(SKIN.stage, 0.85); g.fillRect(0, 0, W, H);
   const spec = presetSpectrum(key || 'sun');
   if (!spec) return;
   const samp = spec.samples(160);

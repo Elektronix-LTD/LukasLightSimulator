@@ -72,7 +72,7 @@ python -m http.server 8123
 ## Interfaz
 
 - **Barra izquierda**: nueva simulación, carpeta de escenas, `+` (añadir objeto), fuente, **Detectores** (sonda de campo + pantalla de observación), **A/B**, información.
-- **Icono de paleta** (arriba a la derecha) = 3 temas de interfaz (se recuerda la elección).
+- **Icono de paleta** (arriba a la derecha) = 4 temas de interfaz (se recuerda la elección, incl. el vivo «Dziecięca»).
 - **Icono de globo** = idioma de la interfaz: polaco, inglés, español, rumano, francés, hindi, chino. La elección se recuerda; `tests/debug-i18n.js` exige que cada clave exista en todos los idiomas.
 - **Clic en el icono de la app** (ondas → prisma, arriba a la izquierda) = **Nueva simulación**. Si hay cambios sin guardar, se pregunta si *guardar el proyecto y borrar*, *borrar sin guardar* o *cancelar*.
 - **Lienzo**: color = magnitud de campo seleccionada; encima: objetos, dimensiones, sondas, pantalla.

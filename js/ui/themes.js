@@ -122,9 +122,44 @@ export const THEMES = {
       stage: '#04283f',
     },
   },
+
+  kids: {
+    label: 'Dziecięca',
+    hint: 'żywe kolory tła i tekstu (paleta CSD3)',
+    swatch: ['#FFC273', '#61D8A2', '#65A5D1'],
+    // jasne, kolorowe tła + ciemny tekst dla kontrastu; akcenty wprost z palety
+    css: {
+      '--bg': '#FFC273', '--panel': '#FFAC40', '--panel2': '#FFC273', '--panelDeep': '#FF9973',
+      '--topbar1': '#FF7340', '--input': 'color-mix(in srgb, #FFC273 78%, #fff)',
+      '--border': '#A65E00', '--border2': '#BF8130', '--hover': '#FF9973',
+      '--logoBorder': '#A65E00', '--logoHover': 'color-mix(in srgb, #FF9973 72%, #fff)',
+      '--stage': '#FFC273', '--stageDark': '#FFAC40', '--grid': '#BF8130',
+      '--text': '#03406A', '--dim': '#24577B', '--dim2': '#A65E00',
+      '--accent': '#A62D00', '--accent2': '#FF4500', '--accentSoft': '#FF9973',
+      '--accentLight': '#BF5730', '--accentPale': '#FFC273',
+      '--warnText': '#03406A', '--warnBg': '#FFAC40', '--warnBorder': '#A65E00', '--warnBorder2': '#BF8130',
+      '--danger': '#A62D00', '--dangerText': '#A62D00', '--dangerBg': '#FF9973', '--errBorder': '#FF4500',
+      '--ok': '#00733E', '--okBorder': '#218457',
+      '--info': '#0A64A4', '--infoText': '#03406A', '--infoBg': '#65A5D1',
+      '--infoBorder': '#24577B', '--infoHover': '#3E94D1',
+      '--btnBg': '#61D8A2', '--btnBorder': '#00733E', '--btnHover': '#36D88E',
+      '--playBg': '#61D8A2', '--selBg': '#61D8A2',
+      '--tagBg': '#FF9973', '--tagText': '#A62D00',
+      '--pulse': '#FF4500', '--pulseDark': '#FF9973',
+      '--mdText': '#03406A', '--mdText2': '#24577B', '--mdText3': '#03406A', '--mdTitle': '#A62D00',
+      '--mdDim': '#24577B', '--mdExample': '#A62D00', '--mdHint': '#24577B', '--mdMore': '#03406A',
+      '--mdCode': '#A62D00', '--mdLinkHover': '#A62D00', '--mdTocDim': '#24577B',
+    },
+    canvas: {
+      accent: '#A62D00', accent2: '#FF4500', accentSoft: '#FF9973', accentLight: '#BF5730',
+      text: '#03406A', dim: '#24577B', dim2: '#A65E00', info: '#0A64A4', infoText: '#24577B',
+      ok: '#00733E', danger: '#A62D00', grid: '#BF8130', border: '#A65E00', border2: '#BF8130',
+      stage: '#FFC273',
+    },
+  },
 };
 
-export const THEME_ORDER = ['graphite', 'classic', 'palette'];
+export const THEME_ORDER = ['graphite', 'classic', 'palette', 'kids'];
 
 /** Kolory do rysowania na płótnie — aktualizowane przy zmianie szaty. */
 export let SKIN = THEMES.graphite.canvas;

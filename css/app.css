@@ -75,9 +75,9 @@ button,input,select{font:inherit;color:inherit}
 #legendBar{height:10px;border-radius:3px;margin-bottom:4px}
 .legendLabels{display:flex;justify-content:space-between}
 #hud{position:absolute;left:12px;top:12px;max-width:460px;display:flex;flex-direction:column;gap:4px;pointer-events:none}
-.hudItem{font-size:11px;padding:4px 8px;border-radius:6px;background:#2a1c08dd;border:1px solid var(--warnBorder);color:var(--warnText)}
-.hudItem.err{background:#2a120ddd;border-color:var(--errBorder);color:var(--dangerText)}
-.hudItem.info{background:#1e2a33dd;border-color:var(--infoBorder);color:var(--infoText)}
+.hudItem{font-size:11px;padding:4px 8px;border-radius:6px;background:var(--warnBg);border:1px solid var(--warnBorder);color:var(--warnText)}
+.hudItem.err{background:var(--dangerBg);border-color:var(--errBorder);color:var(--dangerText)}
+.hudItem.info{background:var(--infoBg);border-color:var(--infoBorder);color:var(--infoText)}
 #viewControls{position:absolute;left:12px;bottom:12px;display:flex;gap:6px}
 #viewControls select{background:var(--input)dd;border:1px solid var(--border2);border-radius:6px;padding:4px 6px;font-size:11px;color:var(--text)}
 

@@ -4,11 +4,15 @@
  * z dokładnym stylem i bez ładowania 100-200 kB z CDN. Reszta (fonty, osie, dB) to ~150 linii.
  */
 
+/** Kolory osi/etykiet wykresów — ustawiane przez motyw (jasny/ciepły itd.). */
+export const CHART_THEME = { grid: '#2c3f4d', axis: '#5f8299', text: '#9dbdd6' };
+export function setChartTheme(t) { Object.assign(CHART_THEME, t || {}); }
+
 export class Chart {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.opts = { padding: 34, grid: '#2c3f4d', axis: '#5f8299', text: '#9dbdd6', bg: 'transparent', ...opts };
+    this.opts = { padding: 34, ...CHART_THEME, bg: 'transparent', ...opts };
   }
   clear() {
     const { ctx, canvas } = this;

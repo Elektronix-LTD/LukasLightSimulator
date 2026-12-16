@@ -72,7 +72,7 @@ python -m http.server 8123
 ## Interface
 
 - **Barre de gauche** : nouvelle simulation, dossier de scènes, `+` (ajouter un objet), source, **Détecteurs** (sonde + écran), **A/B**, informations.
-- **Icône palette** (en haut à droite) = 3 thèmes d'interface (choix mémorisé).
+- **Icône palette** (en haut à droite) = 4 thèmes d'interface (choix mémorisé, dont le vif « Dziecięca »).
 - **Icône globe** = langue de l'interface : polonais, anglais, espagnol, roumain, français, hindi, chinois. Le choix est mémorisé ; `tests/debug-i18n.js` exige que chaque clé existe dans toutes les langues.
 - **Clic sur l'icône de l'app** (ondes → prisme, en haut à gauche) = **Nouvelle simulation**. Si des changements ne sont pas enregistrés, on vous demande d'*enregistrer et effacer*, *effacer sans enregistrer* ou *annuler*.
 - **Canvas** : couleur = grandeur de champ choisie ; au-dessus : objets, dimensions, sondes, écran.

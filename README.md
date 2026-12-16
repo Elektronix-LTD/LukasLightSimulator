@@ -74,7 +74,7 @@ python -m http.server 8123
 ## Interface
 
 - **Left bar**: new simulation, scene folder, `+` (add object), source, **Detectors** (field probe + observation screen), **A/B**, info.
-- **Colour scheme icon** (top right) = 3 GUI themes (choice remembered).
+- **Colour scheme icon** (top right) = 4 GUI themes (choice remembered, incl. the vivid “Dziecięca”).
 - **Globe icon** = interface language: Polish, English, Spanish, Romanian, French, Hindi, Chinese. The choice is remembered; `tests/debug-i18n.js` enforces that every key exists in all languages.
 - **App icon click** (waves → prism, top left) = **New simulation**. If the scene has unsaved changes, you are asked whether to *save the project and clear*, *clear without saving*, or *cancel*.
 - **Canvas**: colour = selected field quantity; on top: objects, dimensions, probes, screen.

@@ -72,7 +72,7 @@ python -m http.server 8123
 ## Interfață
 
 - **Bara stângă**: simulare nouă, folder de scene, `+` (adaugă obiect), sursă, **Detectoare** (sondă + ecran), **A/B**, informații.
-- **Pictograma paletă** (dreapta sus) = 3 teme de interfață (alegerea este memorată).
+- **Pictograma paletă** (dreapta sus) = 4 teme de interfață (alegerea este memorată, inclusiv vie „Dziecięca”).
 - **Pictograma glob** = limba interfeței: poloneză, engleză, spaniolă, română, franceză, hindi, chineză. Alegerea este memorată; `tests/debug-i18n.js` impune ca fiecare cheie să existe în toate limbile.
 - **Click pe pictograma aplicației** (unde → prismă, stânga sus) = **Simulare nouă**. Dacă există modificări nesalvate, ești întrebat dacă *salvezi proiectul și ștergi*, *ștergi fără salvare* sau *anulezi*.
 - **Pânză**: culoarea = mărimea de câmp aleasă; deasupra: obiecte, dimensiuni, sonde, ecran.
