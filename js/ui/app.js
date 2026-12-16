@@ -408,6 +408,7 @@ function togglePlay() {
   state.playing = !state.playing;
   $('#btnPlay').textContent = state.playing ? '❚❚' : '▶';
 }
+
 function stepOnce() {
   if (state.busy) return;
   state.busy = true;
