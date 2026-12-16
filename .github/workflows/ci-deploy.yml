@@ -59,19 +59,29 @@ jobs:
           restore-keys: |
             ftp-state-${{ github.ref_name }}-
 
+      - name: Ustal katalog docelowy FTP
+        env:
+          FTP_DIR: ${{ secrets.FTP_DEPLOYMENT_PATH }}
+        run: |
+          if [ -z "$FTP_DIR" ]; then
+            echo "SERVER_DIR=./" >> "$GITHUB_ENV"
+          else
+            echo "SERVER_DIR=${FTP_DIR%/}/" >> "$GITHUB_ENV"
+          fi
+
       - name: Wyślij pliki na serwer (FTP)
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
           server: ${{ secrets.FTP_HOST }}
           username: ${{ secrets.FTP_USER }}
           password: ${{ secrets.FTP_PASSWORD }}
-          # opcjonalne sekrety: FTP_PORT (domyślnie 21), FTP_DIR (domyślnie katalog logowania)
+          # opcjonalne sekrety: FTP_PORT (domyślnie 21), FTP_DEPLOYMENT_PATH
           port: ${{ secrets.FTP_PORT || 21 }}
           # jeśli serwer wymaga FTPS: protocol: ftps, security: strict
           protocol: ftp
           security: loose
           local-dir: ./
-          server-dir: ${{ secrets.FTP_DIR || './' }}
+          server-dir: ${{ env.SERVER_DIR }}
           # nie usuwamy plików, których nie ma w repozytorium
           dangerous-clean-slate: "false"
           exclude: |
