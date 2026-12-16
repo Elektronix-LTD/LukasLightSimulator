@@ -217,6 +217,11 @@ błąd fazy ~0.8%, przy 12 — ~2.3%, przy 8 — ~5%.
 
 ## 6. Interfejs
 
+Okno pomocy (`?` / F1) renderuje **README.md** wbudowanym rendererem Markdown
+(`js/ui/markdown.js`: nagłówki, tabele, listy, cytaty, bloki kodu, linki i kotwice;
+bez zewnętrznych bibliotek). Dlatego README jest jednocześnie dokumentacją repo
+i treścią pomocy w aplikacji — jedno źródło prawdy.
+
 - 2D: TMz/TEz, obiekty (prostokąt, koło, elipsa, trójkąt, wielokąt, pierścień),
   przeciąganie z blokadą osi (X/Y), uchwyty skali, menu kontekstowe, szyk, drzewo sceny,
 - źródła: fala płaska TF/SF (dowolny kąt), wiązka gaussowska, punktowe; presety widm,

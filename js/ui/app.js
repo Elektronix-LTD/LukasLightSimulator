@@ -15,6 +15,7 @@ import { validateExpr, EXPR_EXAMPLES } from '../core/expr.js';
 import { POL_PRESETS, jonesFrom, stokes, ellipseFromStokes, poincarePoint } from '../physics/polarization.js';
 import { contains, bounds, equivalentRadius } from '../physics/geometry.js';
 import { initHelp } from './help.js';
+import { renderMarkdown } from './markdown.js';
 import { APP_NAME, APP_VERSION, APP_TITLE } from '../core/version.js';
 import { makeCylinderCloak, makeCarpetCloak, cloakWarnings } from '../physics/transformoptics.js';
 
@@ -91,7 +92,7 @@ function init() {
   $('#btnSave').onclick = saveProject;
   $('#btnLoad').onclick = () => $('#fileInput').click();
   $('#fileInput').onchange = loadProject;
-  $('#btnHelp').onclick = () => showModal(helpHTML());
+  $('#btnHelp').onclick = () => openHelp();
   $('#aboutLink').onclick = () => showModal(aboutHTML());
   $('#btnInfo').onclick = () => showModal(aboutHTML());
   $('#btnAbout').onclick = () => showModal(aboutHTML());
@@ -1260,7 +1261,7 @@ function onKeyDown(e) {
     const o = state.scene.byId(state.selection);
     if (o) { state.scene.add({ ...o, id: newId(o.type), x: o.x + 0.5 * state.scene.lambda }); rebuild(); }
   }
-  else if (k === 'f1') { e.preventDefault(); showModal(helpHTML()); }
+  else if (k === 'f1') { e.preventDefault(); openHelp(); }
   else if (k === 'escape') { $('#ctxMenu').classList.add('hidden'); $('#addMenu').classList.add('hidden'); }
   else if (k === 'f') fitView();
 }
@@ -2153,46 +2154,37 @@ function aboutHTML() {
   </div>`;
 }
 
-function helpHTML() {
-  return `
-  <h3 style="margin:0 0 8px">Lukas Light Simulator — pomoc</h3>
-  <p class="hint">Solver FDTD (siatka Yee, CPML, ADE dla dyspersji, TF/SF dla fali płaskiej) liczy pełne równania Maxwella w 2D. Kolor na ekranie to prawdziwe pole E/M, nie efekt graficzny.</p>
-  <div class="groupTitle">Skróty</div>
-  <table class="tests">
-    <tr><td>V</td><td>zaznaczanie / przesuwanie</td></tr>
-  <tr><td>H</td><td>przesuwanie widoku (albo środkowy przycisk)</td></tr>
-  <tr><td>X / Y</td><td>przy przeciąganiu: blokada osi</td></tr>
-  <tr><td>spacja</td><td>start/pauza</td></tr>
-  <tr><td>.</td><td>jeden krok</td></tr>
-  <tr><td>R</td><td>reset do t=0</td></tr>
-  <tr><td>F</td><td>dopasuj widok</td></tr>
-  <tr><td>Ctrl+D</td><td>duplikuj obiekt</td></tr>
-  <tr><td>Del</td><td>usuń obiekt</td></tr>
-  <tr><td>F1</td><td>ta pomoc</td></tr>
-  </table>
-  <div class="groupTitle" style="margin-top:12px">Jak sprawdzić, czy symulator nie kłamie</div>
-  <ul class="hint">
-    <li><b>Fresnel:</b> ustaw płytkę i zmierz |r|, |t| — porównaj z (1−n)/(1+n).</li>
-    <li><b>Mie:</b> scenariusz „cylinder PEC” — SCS porównaj z szeregiem Mie (panel Metryki).</li>
-    <li><b>PML:</b> impuls + sonda — brak powracającego echa (testy: −96 dB).</li>
-    <li><b>Dyspersja:</b> złoto/srebro z ADE — sprawdź, że ε(λ) zmienia znak przy plazmonie.</li>
-  </ul>
-  <div class="groupTitle" style="margin-top:12px">Dlaczego |E| i |E|² migają?</div>
-  <p class="hint">Bo fala monochromatyczna to <b>E(t) = A·cos(ωt)</b>, a moduł i kwadrat gubią znak:</p>
-  <table class="tests">
-    <tr><td>Ez</td><td>A·cos(ωt) — <b>ze znakiem</b>, wygląda jak fala (grzbiety/doliny)</td></tr>
-    <tr><td>|E|</td><td>A·|cos(ωt)| — przez zero <b>2× na okres</b>, jasność pulsuje 0 → A</td></tr>
-    <tr><td>|E|²</td><td>A²·cos²(ωt) = (A²/2)(1 + cos 2ωt) — pulsuje <b>2ω</b>, 0 → A²</td></tr>
-  </table>
-  <p class="hint" style="margin-top:8px">W fali biegnącej węzły się przesuwają, więc <b>całe pole mruga w rytmie 2ω</b> — także po prawej stronie, gdzie fala po prostu przechodzi. To nie odbicie i nie błąd solvera: to tożsamość trygonometryczna. W fali stojącej węzły stoją w miejscu, a pulsują tylko strzałki. <b>Ez</b> wygląda „spokojnie”, bo ma znak — |E| ten znak traci i dlatego widać tylko miganie.</p>
-  <p class="hint">Stały obraz dostajesz trzema drogami:</p>
-  <ul class="hint">
-    <li><b>|E|² natężenie (średnia po okresie)</b> — ⟨E²⟩ = A²/2, tętnienie 2.4% (tryb domyślny dla natężenia),</li>
-    <li><b>|E| (DFT, stan ustalony)</b> — amplituda fazora, zero migotania (ale potrzebuje ~1 okresu na ustalenie),</li>
-    <li><b>pauza</b> — zatrzymaj w wybranej fazie, jeśli chcesz oglądać chwilowe pole.</li>
-  </ul>
-  <div class="groupTitle" style="margin-top:12px">Poza zakresem</div>
-  <p class="hint">Efekty kwantowe (pojedyncze fotony, splątanie), OTW, emisja termiczna i fluktuacje próżni. Światło częściowo spójne: przybliżamy przez szerokopasmowy impuls + FFT lub uśrednianie realizacji.</p>`;
+// ---------------------------------------------------------------- pomoc (README.md)
+let helpCache = null;
+
+/** Wczytuje README.md (raz, z cache) i renderuje je w oknie pomocy. */
+async function openHelp() {
+  showModal('<div class="hint">Wczytuję README.md…</div>');
+  try {
+    if (!helpCache) {
+      const res = await fetch('README.md', { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      helpCache = await res.text();
+    }
+    const { html } = renderMarkdown(helpCache);
+    showModal(html);   // README ma własny spis treści z kotwicami
+    // kotwice spisu treści przewijają treść wewnątrz modala
+    for (const a of $$('#modalBody a[href^="#"]')) {
+      a.onclick = (e) => {
+        e.preventDefault();
+        const el = document.getElementById(a.getAttribute('href').slice(1));
+        if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      };
+    }
+  } catch (err) {
+    showModal(`<h3>Pomoc niedostępna</h3>
+      <p class="hint">Nie udało się wczytać <b>README.md</b> (${String(err.message || err)}).
+      Otwórz aplikację przez serwer HTTP, np. <code>python -m http.server 8123</code>,
+      a nie bezpośrednio z pliku.</p>
+      <p class="hint">Skróty: <b>V</b> zaznaczanie, <b>H</b> widok, <b>spacja</b> start/pauza,
+      <b>.</b> krok, <b>R</b> reset, <b>A</b> dodaj obiekt, <b>P</b> sonda, <b>L</b> ekran,
+      <b>F1</b> pomoc.</p>`);
+  }
 }
 
 // ---------------------------------------------------------------- eksport
