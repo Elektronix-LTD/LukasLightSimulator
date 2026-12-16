@@ -2307,7 +2307,16 @@ async function runSteady() {
     for (let done = 0; done < total; done += chunk) {
       const wait = waitFor('frame');
       worker.postMessage({ type: 'run', steps: chunk, display: { kind: 'absE2', comp: 'Ez' } });
-      await wait;
+      // Nie czekaj wiecznie: błąd solvera / zgubiona wiadomość nie może zawiesić
+      // wielo-λ ani pomiaru w stanie "busy" na zawsze.
+      const got = await Promise.race([
+        wait,
+        new Promise((res) => setTimeout(() => res(null), 30000)),
+      ]);
+      if (!got) {
+        hud('Solver nie odpowiedział w 30 s — przerywam przebieg.', 'err');
+        break;
+      }
       const frac = Math.min(1, done / total);
       if (!prog) { prog = document.createElement('div'); prog.className = 'hudItem info'; $('#hud').appendChild(prog); }
       prog.textContent = `Symulacja: ${(frac * 100).toFixed(0)}% (krok ${done}/${total}, ${((performance.now() - t0) / 1000).toFixed(1)} s)`;
@@ -2372,24 +2381,47 @@ function requestDftMap() {
  */
 /** Start trybu koloru: czeka na wolny solver i uruchamia przebiegi λ. */
 async function startColorMode() {
+  const sel = document.querySelector('#viewKind');
+  const revert = () => {
+    state.multi.wantRGB = false;
+    if (state.settings.viewKind === 'multiRGB') {
+      state.settings.viewKind = 'intensityAvg';
+      if (sel) sel.value = 'intensityAvg';
+      drawLegend();
+    }
+  };
   if (state.multi.rgb) { renderMultiRGB(); return; }
-  if (state.multi.wantRGB) return;
+
+  // Jeśli wielo-λ już trwa, dopisujemy się do niego: runMultiLambda na końcu
+  // sprawdzi wantRGB i zbuduje także obraz koloru.
   state.multi.wantRGB = true;
+  if (state.multi.running) {
+    hud('Wielo-λ już trwa — kolor zostanie policzony po jego zakończeniu.', 'info');
+    return;
+  }
+
   hud('Tryb koloru (RGB): liczę K przebiegów λ (kilka minut; Stop przerywa).', 'info');
-  for (let i = 0; i < 50 && (state.busy || state.measuring); i++) {
+  // zatrzymaj bieżące odtwarzanie, żeby state.busy nie blokowało startu
+  state.playing = false; $('#btnPlay').textContent = '▶';
+  // czekaj do 20 s na wolny solver (dłuższe przebudowy / klatki)
+  for (let i = 0; i < 200 && (state.busy || state.measuring); i++) {
     await new Promise((r) => setTimeout(r, 100));
   }
   if (state.multi.running) {
-    state.multi.wantRGB = false;
-    hud('Wielo-λ już trwa — kolor pojawi się po zakończeniu.', 'err');
+    hud('Wielo-λ już trwa — kolor zostanie policzony po jego zakończeniu.', 'info');
     return;
   }
-  if (state.measuring) {
-    state.multi.wantRGB = false;
-    hud('Trwa pomiar — poczekaj i wybierz tryb koloru ponownie.', 'err');
+  if (state.busy || state.measuring) {
+    revert();
+    hud('Nie mogę teraz wystartować trybu koloru (solver zajęty) — spróbuj ponownie.', 'err');
     return;
   }
   runMultiLambda();
+  // runMultiLambda ustawia running synchronicznie, przed pierwszym await
+  if (!state.multi.running) {
+    revert();
+    hud('Tryb koloru: nie udało się wystartować przebiegów λ.', 'err');
+  }
 }
 
 function renderMultiRGB() {
@@ -2406,36 +2438,54 @@ async function runMultiLambda() {
   if (state.busy || state.measuring || state.multi.running) return;
   const plan = buildMultiPlan();
   if (!plan.length) return;
-  const wantRGB = !!(state.multi.wantRGB || state.settings.viewKind === 'multiRGB');
+  let wantRGB = !!(state.multi.wantRGB || state.settings.viewKind === 'multiRGB');
   state.multi.wantRGB = false;
   state.rebuildPending = false;   // zaległa przebudowa nie może unieważnić wyniku
   const lam0 = state.scene.lambda;
   const W = state.scene.domain.W, H = state.scene.domain.H;
   state.multi.running = true; state.multi.done = 0;
+  state.multi.total = plan.length;
   state.measuring++;
   state.playing = false; $('#btnPlay').textContent = '▶';
   const maps = [];
   const t0 = performance.now();
+  // Trwały pasek postępu: lambda, numer przebiegu i procent. Element musi
+  // przetrwać drawHud() wołane przez rebuild() — dlatego doklejamy go ponownie.
+  const prog = document.createElement('div');
+  prog.className = 'hudItem info';
+  const setProg = (text) => {
+    prog.textContent = text;
+    if (!prog.isConnected) $('#hud').appendChild(prog);
+  };
   try {
     for (let k = 0; k < plan.length && state.multi.running; k++) {
       const { lam, w } = plan[k];
-      hud(`Wielo-λ ${k + 1}/${plan.length}: λ = ${(lam * 1e9).toFixed(0)} nm — przebudowa i stabilizacja…`, 'info');
+      const nm = (lam * 1e9).toFixed(0);
+      const line = `${tr('Kolor RGB: obliczam λ =')} ${nm} nm (${k + 1}/${plan.length}, ${Math.round((k / plan.length) * 100)}%)…`;
+      setProg(line);
       state.scene.lambda = lam;
       await rebuild();
+      setProg(line);               // drawHud() w rebuild() czyści #hud
       await runSteady();
       const m = await requestDftMap();
       if (!m || !m.buf) break;
       maps.push({ lam, w, nx: m.nx, ny: m.ny, dx: W / m.nx, dftCount: m.dftCount, buf: m.buf });
       state.multi.done = k + 1;
-      hud(`Wielo-λ ${k + 1}/${plan.length} gotowe (λ = ${(lam * 1e9).toFixed(0)} nm).`, 'info');
+      setProg(`${tr('Kolor RGB: obliczam λ =')} ${nm} nm (${k + 1}/${plan.length}, ${Math.round(((k + 1) / plan.length) * 100)}%) ✓`);
     }
+  } catch (e) {
+    console.error('multi-λ:', e);
+    hud(`Wielo-λ: błąd — ${e.message || e}`, 'err');
   } finally {
     state.multi.running = false;
     state.scene.lambda = lam0;      // wracamy do λ sceny
     await rebuild();
     state.measuring--;
   }
-  if (!maps.length) { hud('Wielo-λ: brak wyników.', 'err'); renderPanel(); return; }
+  // Jeśli użytkownik wybrał kolor już w trakcie przebiegu, dokończ go w RGB.
+  wantRGB = wantRGB || !!state.multi.wantRGB || state.settings.viewKind === 'multiRGB';
+  state.multi.wantRGB = false;
+  if (!maps.length) { prog.remove(); hud('Wielo-λ: brak wyników.', 'err'); renderPanel(); return; }
   state.rebuildPending = false;   // jw.: świeżo policzone mapy nie mogą zostać zaraz unieważnione
 
   const wsum = maps.reduce((s, m) => s + m.w, 0) || 1;
@@ -2505,6 +2555,7 @@ async function runMultiLambda() {
     ...state.multi, maps, sum, rgb, elapsed: (performance.now() - t0) / 1000,
     plan: maps.map((m) => ({ lam: m.lam, w: m.w / wsum })),
   };
+  state.rebuildPending = false;
   state.settings.viewKind = wantRGB ? 'multiRGB' : 'multi';
   const sel = $('#viewKind'); if (sel) sel.value = state.settings.viewKind;
   renderPanel();
@@ -2517,6 +2568,7 @@ async function runMultiLambda() {
     showFrame(state.multi.sum);
     hud(`Suma ${maps.length} λ: ${nm(maps[0].lam)}–${nm(maps[maps.length - 1].lam)} nm, ${state.multi.elapsed.toFixed(0)} s. Skala: średnia ważona ⟨|E|²⟩.`, 'info');
   }
+  prog.remove();
 }
 
 function stopMultiLambda() {

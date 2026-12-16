@@ -2090,6 +2090,31 @@ const RGBMODE_TEXTS = {
 };
 for (const id of Object.keys(RGBMODE_TEXTS)) Object.assign(DICT[id], RGBMODE_TEXTS[id]);
 
+const RGB_PROGRESS = {
+  "en": {
+    "Kolor RGB: obliczam λ =": "RGB colour: calculating λ ="
+  },
+  "es": {
+    "Kolor RGB: obliczam λ =": "Color RGB: calculando λ ="
+  },
+  "ro": {
+    "Kolor RGB: obliczam λ =": "Culoare RGB: calculez λ ="
+  },
+  "ru": {
+    "Kolor RGB: obliczam λ =": "Цвет RGB: вычисляю λ ="
+  },
+  "fr": {
+    "Kolor RGB: obliczam λ =": "Couleur RGB : calcul de λ ="
+  },
+  "hi": {
+    "Kolor RGB: obliczam λ =": "RGB रंग: λ की गणना ="
+  },
+  "zh": {
+    "Kolor RGB: obliczam λ =": "RGB 颜色：正在计算 λ ="
+  }
+};
+for (const id of Object.keys(RGB_PROGRESS)) Object.assign(DICT[id], RGB_PROGRESS[id]);
+
 const STORAGE = 'lls_lang';
 let current = 'pl';
 const SRC_TEXT = new WeakMap();   // textNode -> polski oryginał
