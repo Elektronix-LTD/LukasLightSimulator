@@ -283,7 +283,7 @@ function rebuild() {
   worker.postMessage({
     type: 'build',
     cfg: { nx: g.nx, ny: g.ny, pol: state.scene.pol, precision: state.settings.precision, courant: 0.99, dt: dtNorm, periodicX: false, pml: { npml: state.settings.pml, m: 3, kappaMax: 5, alphaMax: 0.05, R0: 1e-7 } },
-    mats: { ieXX: mats.ieXX, ieXY: mats.ieXY, ieYY: mats.ieYY, ieZZ: mats.ieZZ, imXX: mats.imXX, imXY: mats.imXY, imYY: mats.imYY, imZZ: mats.imZZ },
+    mats: { absCells: mats.absCells, absSigma: mats.absSigma, ieXX: mats.ieXX, ieXY: mats.ieXY, ieYY: mats.ieYY, ieZZ: mats.ieZZ, imXX: mats.imXX, imXY: mats.imXY, imYY: mats.imYY, imZZ: mats.imZZ },
     dispGroups: mats.dispGroups,
     sources, probes, dfts, warmup,
   });

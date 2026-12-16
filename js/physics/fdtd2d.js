@@ -66,6 +66,7 @@ export class FDTD2D {
     this.dftWarmup = 0;   // kroki pomijane w DFT (transient źródła)
     this.showIncident = true;  // wyświetlanie: poza TF/SF dopełniamy falę padającą (pole całkowite)
     this.heat = {};            // {objectId: {acc, n, p, e}} — moc/energia pochłaniana
+    this.absCells = null; this.absA = 0;   // idealny absorber (σ_e = σ_m)
     this.heatPeriod = 60;      // kroków na okres (ustawiane z częstotliwości DFT)
     this.disper = null; this.kerr = null;
   }
@@ -124,6 +125,29 @@ export class FDTD2D {
 
   setKerr(chi3, epsLin) { this.kerr = chi3 > 0 ? { chi3, epsLin } : null; }
 
+  /**
+   * Idealny absorber: identyczne tłumienie E i H w każdej komórce.
+   * σ_e = σ_m  ⇒  Z = √(μ/ε) pozostaje 1 ⇒ BRAK odbicia (dowolna grubość),
+   * a amplituda maleje wykładniczo. Fizycznie nierealizowalne (magnetyczne
+   * przewodnictwo), realizowalne numerycznie — to ta sama idea co PML.
+   */
+  setAbsorber(cells, sigma) {
+    this.absCells = cells && cells.length ? cells : null;
+    const a = (1 - 0.5 * sigma * this.dt) / (1 + 0.5 * sigma * this.dt);
+    this.absA = Math.max(0, Math.min(1, a));
+  }
+
+  _applyAbsorber() {
+    if (!this.absCells) return;
+    const a = this.absA, c = this.absCells;
+    const tm = this.pol === 'TMz';
+    for (let k = 0; k < c.length; k++) {
+      const p = c[k];
+      if (tm) { this.ez[p] *= a; this.hx[p] *= a; this.hy[p] *= a; }
+      else { this.hz[p] *= a; this.ex[p] *= a; this.ey[p] *= a; }
+    }
+  }
+
   addSource(src) { this.sources.push(src); src.init?.(this); return src; }
   addProbe(p) { p.history = []; this.probes.push(p); }
   addMonitor(m) { m.flux = 0; m.acc = { sum: 0, comp: 0 }; this.monitors.push(m); }
@@ -142,6 +166,7 @@ export class FDTD2D {
     if (this.disper) this._adeUpdate();
     if (this.pol === 'TMz') this._updateEz(); else this._updateHz();
     if (this.disper) this._applyPolarization();
+    this._applyAbsorber();
     if (this.kerr) this._applyKerr();
     this.t += this.dt; this.stepCount++;
     for (const s of this.sources) s.apply?.(this, this.t);

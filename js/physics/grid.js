@@ -178,6 +178,14 @@ export function buildGridMaterialMap(scene, nx, ny, opts = {}) {
     if (!groupsMap.has(k)) groupsMap.set(k, []);
     groupsMap.get(k).push(p);
   }
+  // idealny absorber: komórki z σ_e = σ_m (tłumienie E i H tym samym czynnikiem)
+  const absList = [];
+  for (let p2 = 0; p2 < n; p2++) {
+    const k2 = matOf[p2];
+    if (k2 >= 0 && exprs[k2] && exprs[k2].idealAbs) absList.push(p2);
+  }
+  const absCells = Int32Array.from(absList);
+
   const dispGroups = [];
   // JEDNOSTKI: biblioteka podaje ω w rad/s, solver pracuje w jednostkach dx/c.
   // ω_norm = ω_phys·dx/c ,  K_norm = K_phys·(dx/c)² ,  τ_norm = τ_phys·c/dx
@@ -200,7 +208,7 @@ export function buildGridMaterialMap(scene, nx, ny, opts = {}) {
   return {
     ieXX, ieXY, ieYY, ieZZ, imXX, imXY, imYY, imZZ,
     epsA, epsH, muA, muH, cov, matOf,
-    dispGroups,
+    dispGroups, absCells, absSigma: 12 / (lam / dx),
     meta: { nx, ny, dx, dy, lambda: lam, lambdaCells: lam / dx, fNorm: dx / lam, cellsPerLambda: (lam / dx) },
     objects, exprs,
   };
@@ -247,13 +255,14 @@ export function prepareMaterial(obj, lam) {
     poles = poles.concat([sigmaToDrude(m.sigma, m.sigmaTau ?? 1e-16)]);
     epsInf = Math.max(epsInf, 1);
   }
+  const idealAbs = model.type === 'idealAbsorber';
   const dispersion = m.dispersion === true && poles.length > 0;
   const base = dispersion ? { eps: epsInf, mu: 1 } : { eps: epsModel(model, lam)[0], mu: model.mu ?? 1 };
 
   return {
     matId: m.id ?? 'vacuum',
     baseEps: base.eps, baseMu: base.mu,
-    dispersion, poles,
+    dispersion, poles, idealAbs,
     exprs: eExp, hasExpr,
     pec: model.type === 'pec', pmc: model.type === 'pmc',
   };

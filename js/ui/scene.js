@@ -142,7 +142,7 @@ function chamber(s, xFrom) {
   const xMid = (xFrom + xEnd) / 2, lenX = xEnd - xFrom;
   const wall = (x, y, w, h) => s.add({
     id: newId('wall'), type: 'rect', x, y, w, h, rot: 0, z: 0, d: 1,
-    name: 'ściana komory', layer: 'obiekty', material: { id: 'screen_black', dispersion: true, exprs: {} },
+    name: 'ściana komory (idealny absorber)', layer: 'obiekty', material: { id: 'perfect_absorber', exprs: {} },
   });
   wall(xMid, pad + wt / 2, lenX + wt, wt);
   wall(xMid, H - pad - wt / 2, lenX + wt, wt);
@@ -165,7 +165,7 @@ export const PRESETS = {
       // grubszy ekran pochłaniający: szczeliny 0.8λ (0.5λ byłoby pod odcięciem falowodu)
       const slits = [{ y: H / 2 - L(0.8, lam), w: L(0.8, lam) }, { y: H / 2 + L(0.8, lam), w: L(0.8, lam) }];
       for (const o of screenWithSlits(sx, th, H, slits, { id: 'pec', exprs: {} })) s.add(o);
-      observationScreen(s, L(15, lam), H);
+      chamber(s, sx + th / 2);
       s.sources.push(planeWaveSource(s, { angle: 0 }));
       return s;
     },
@@ -181,7 +181,7 @@ export const PRESETS = {
       const slits = [];
       for (let i = 0; i < n; i++) slits.push({ y: H / 2 + (i - (n - 1) / 2) * period, w: L(0.9, lam) });
       for (const o of screenWithSlits(sx, th, H, slits, { id: 'pec', exprs: {} })) s.add(o);
-      observationScreen(s, L(15, lam), H);
+      chamber(s, sx + th / 2);
       s.sources.push(planeWaveSource(s, { angle: 0 }));
       return s;
     },

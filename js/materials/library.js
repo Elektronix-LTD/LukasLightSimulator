@@ -124,6 +124,12 @@ export const MATERIALS = [
     color: '#e8a06a', notes: 'Rakic 1998.',
   },
   {
+    id: 'perfect_absorber', name: 'Ekran całkowicie pochłaniający (nieistniejący w rzeczywistości)',
+    category: 'absorbenty', model: { type: 'idealAbsorber' },
+    color: '#000000', notes:
+      'IDEAŁ, nie materiał: σ_e = σ_m (przewodnictwo elektryczne i "magnetyczne" dobrane tak, że impedancja pozostaje Z=1). Dlatego nie odbija NIC przy dowolnej grubości i pochłania wszystko. W rzeczywistości nie istnieje, bo magnetyczne przewodnictwo wymaga monopoli magnetycznych; PML w symulatorze to ta sama idea. Używaj jako granicy "idealna ściana".',
+  },
+  {
     id: 'screen_black', name: 'Ekran pochłaniający (czarny)', category: 'absorbenty',
     model: { type: 'lossyDielectric', eps: 1.0, tanD: 0.7, plasmaFrac: 0.5 },
     color: '#15181d', notes: 'Gruby (~1.2λ) ekran: pochłania ~99%, odbija ~2% mocy (−16 dB). Cienki ekran nie może tego zrobić — ograniczenie przyczynowości. Zamiast PEC daje czysty obraz dyfrakcyjny bez fali stojącej.',
