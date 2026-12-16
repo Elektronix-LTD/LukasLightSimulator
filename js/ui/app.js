@@ -91,6 +91,8 @@ function init() {
   $('#fileInput').onchange = loadProject;
   $('#btnHelp').onclick = () => showModal(helpHTML());
   $('#aboutLink').onclick = () => showModal(aboutHTML());
+  $('#btnInfo').onclick = () => showModal(aboutHTML());
+  $('#btnAbout').onclick = () => showModal(aboutHTML());
   $('#btnAB').onclick = () => runAB();
 
   for (const t of $$('#toolbar .tool[data-tool]')) {

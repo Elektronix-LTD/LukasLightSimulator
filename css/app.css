@@ -32,6 +32,7 @@ button,input,select{font:inherit;color:inherit}
 .badge.warn{color:var(--accent2);border-color:#4a3d1d}
 .ghost{background:transparent;border:1px solid var(--border2);color:var(--dim);border-radius:6px;padding:4px 9px;cursor:pointer}
 .ghost:hover{color:var(--text);border-color:var(--accent)}
+.iconBtn{font-size:14px;line-height:1;padding:3px 8px;letter-spacing:0}
 
 #toolbar{grid-area:tools;background:var(--panel);border-right:1px solid var(--border);
   display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0}
@@ -83,7 +84,7 @@ button,input,select{font:inherit;color:inherit}
 
 .modal{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:100}
 .modal.hidden{display:none}
-.modalBox{background:var(--panel2);border:1px solid var(--border2);border-radius:12px;padding:18px;max-width:720px;max-height:78vh;overflow:auto}
+.modalBox{background:var(--panel2);border:1px solid var(--border2);border-radius:12px;padding:26px 30px;max-width:760px;min-height:465px;max-height:92vh;overflow:auto}
 .modalBox button{margin-top:12px;background:#13263a;border:1px solid #274b6b;color:var(--accent);border-radius:7px;padding:6px 12px;cursor:pointer}
 
 /* panel widgets */
@@ -151,7 +152,7 @@ textarea.expr{width:100%;background:#0b111c;border:1px solid var(--border);borde
 .aboutLink{background:none;border:none;padding:0;margin:1px 0 0;font-size:9.5px;
   color:#6f87a3;cursor:pointer;text-decoration:underline dotted;letter-spacing:.2px;text-align:left}
 .aboutLink:hover{color:#9fe8ff;text-decoration-style:solid}
-.aboutBox h3{margin:0 0 4px}
-.aboutAuthor{color:#9fe8ff;font-weight:600;margin:0 0 10px;font-size:12.5px}
-.aboutText{color:#c4d3e6;font-size:12px;line-height:1.55;margin:0}
-.aboutPatch{font-family:var(--mono);font-size:11px;color:#6f87a3;margin-top:12px}
+.aboutBox h3{margin:0 0 6px;font-size:17px}
+.aboutAuthor{color:#9fe8ff;font-weight:600;margin:0 0 14px;font-size:13.5px}
+.aboutText{color:#c4d3e6;font-size:13px;line-height:1.72;margin:0;max-width:70ch}
+.aboutPatch{font-family:var(--mono);font-size:11px;color:#6f87a3;margin-top:18px}
