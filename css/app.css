@@ -84,7 +84,13 @@ button,input,select{font:inherit;color:inherit}
 
 .modal{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:100}
 .modal.hidden{display:none}
-.modalBox{background:var(--panel2);border:1px solid var(--border2);border-radius:12px;padding:26px 30px;max-width:760px;min-height:465px;max-height:92vh;overflow:auto}
+.modalBox{background:var(--panel2);border:1px solid var(--border2);border-radius:12px;
+  padding:26px 30px 18px;width:min(760px,92vw);height:90vh;display:flex;flex-direction:column;overflow:hidden}
+/* tresc przewijana, stopka z przyciskiem zawsze widoczna na dole */
+#modalBody{flex:1 1 auto;min-height:0;overflow:auto;padding-right:6px}
+.modalBox > #modalClose{align-self:center;flex:0 0 auto;margin-top:16px;padding:8px 30px;
+  font-size:12.5px;min-width:150px}
+@media (max-height:620px){.modalBox{height:94vh;padding-top:16px}.modalBox > #modalClose{margin-top:10px}}
 .modalBox button{margin-top:12px;background:#13263a;border:1px solid #274b6b;color:var(--accent);border-radius:7px;padding:6px 12px;cursor:pointer}
 
 /* panel widgets */
