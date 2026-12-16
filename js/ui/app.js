@@ -492,7 +492,16 @@ function rebuild() {
     dispGroups: mats.dispGroups,
     sources, probes, dfts, warmup,
   });
-  const done = built.then(() => { state.busy = false; resumePendingRebuild(); });
+  // Timeout także na przebudowę: brak odpowiedzi workera nie może zostawić
+  // aplikacji w stanie busy na zawsze (to blokowało m.in. tryb koloru).
+  const done = Promise.race([
+    built,
+    new Promise((res) => setTimeout(() => res(null), 30000)),
+  ]).then((m) => {
+    state.busy = false;
+    if (!m) hud('Solver nie odpowiedział przy przebudowie (30 s).', 'err');
+    resumePendingRebuild();
+  });
   fitFieldCanvas();
   renderPanel();          // renderPanel ma własny try/catch, więc busy zawsze się zwolni
   return done;
