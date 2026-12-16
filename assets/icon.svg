@@ -1,16 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <rect width="32" height="32" rx="7" fill="#141414"/>
-  <!-- trzy fale (grubsze, dwie górki: czytelne także przy 16 px) -->
+  <rect width="32" height="32" rx="7" fill="#0a0e11"/>
   <g fill="none" stroke="#ff9000" stroke-width="2.2" stroke-linecap="round">
     <path d="M2.2 11.6 q2.6 -2.6 5.2 0 t5.2 0"/>
     <path d="M2.2 16 q2.2 -2.6 4.4 0 t4.4 0"/>
     <path d="M2.2 20.4 q1.9 -2.6 3.8 0 t3.8 0"/>
   </g>
-  <path d="M15.4 6.4 L23.4 21.9 L7.4 21.9 Z" fill="#ff9000" fill-opacity="0.16" stroke="#ffb27a" stroke-width="2.0" stroke-linejoin="round"/>
-  <!-- trzy składowe -->
+  <path d="M15.4 6.4 L23.4 21.9 L7.4 21.9 Z" fill="#ff9000" fill-opacity="0.16" stroke="#ffac40" stroke-width="2.0" stroke-linejoin="round"/>
   <g fill="none" stroke-width="2.4" stroke-linecap="round">
     <path d="M19.8 15.4 L29.2 8.2" stroke="#ff4500"/>
     <path d="M19.8 15.4 L29.6 15.4" stroke="#36d88e"/>
-    <path d="M19.8 15.4 L29.2 22.8" stroke="#65a5d1"/>
+    <path d="M19.8 15.4 L29.2 22.8" stroke="#3e94d1"/>
   </g>
 </svg>
