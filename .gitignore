@@ -14,3 +14,6 @@ desktop.ini
 # tymczasowe
 *.tmp
 *.bak
+
+# stan synchronizacji FTP (GitHub Actions)
+.ftp-deploy-sync-state.json

@@ -1,0 +1,87 @@
+name: CI & FTP deploy
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Testy (FDTD, i18n, README)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Składnia JS
+        run: |
+          set -e
+          for f in $(find js -name '*.js' -type f); do node --check "$f"; done
+
+      - name: Testy fizyki (FDTD, Mie/NTFF)
+        run: node tests/run.js
+
+      - name: Spójność tłumaczeń (8 języków)
+        run: node tests/debug-i18n.js
+
+      - name: README i kotwice spisu treści
+        run: node tests/debug-readmes.js
+
+  deploy:
+    name: Deploy FTP (tylko master)
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: ftp-deploy-master
+      cancel-in-progress: false
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v4
+
+      - name: Cache stanu synchronizacji FTP
+        uses: actions/cache@v4
+        with:
+          path: .ftp-deploy-sync-state.json
+          key: ftp-state-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            ftp-state-${{ github.ref_name }}-
+
+      - name: Wyślij pliki na serwer (FTP)
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_HOST }}
+          username: ${{ secrets.FTP_USER }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          # opcjonalne sekrety: FTP_PORT (domyślnie 21), FTP_DIR (domyślnie katalog logowania)
+          port: ${{ secrets.FTP_PORT || 21 }}
+          # jeśli serwer wymaga FTPS: protocol: ftps, security: strict
+          protocol: ftp
+          security: loose
+          local-dir: ./
+          server-dir: ${{ secrets.FTP_DIR || './' }}
+          # nie usuwamy plików, których nie ma w repozytorium
+          dangerous-clean-slate: "false"
+          exclude: |
+            **/.git/**
+            **/.github/**
+            **/node_modules/**
+            **/tests/**
+            **/tools/**
+            **/.ftp-deploy-sync-state.json
+            package.json
+            package-lock.json
+            .gitignore
+          log-level: info
