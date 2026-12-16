@@ -311,5 +311,6 @@ peut calculer et dit ce qu'il ne peut pas.
 
 ## Licence
 
-MIT. Vous pouvez utiliser, modifier et redistribuer le code ; aucune garantie de justesse.
+GNU Affero General Public License v3.0 — voir [LICENSE](LICENSE).
+Vous pouvez utiliser, modifier et redistribuer le code selon les termes de l'AGPL ; sans garantie de justesse.
 Si vous trouvez un bug — écrivez à [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) ou ouvrez une PullRequest.

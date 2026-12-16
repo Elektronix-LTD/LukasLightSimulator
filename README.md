@@ -319,5 +319,6 @@ and says what it cannot.
 
 ## License
 
-MIT. You may use, modify and redistribute the code; there is no warranty of correctness.
+GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
+You may use, modify and redistribute the code under the AGPL terms; there is no warranty of correctness.
 If you find a bug — write to [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) or open a pull request.

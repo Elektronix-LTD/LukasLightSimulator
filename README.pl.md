@@ -320,5 +320,6 @@ policzyć, i mówi, czego nie policzy.
 
 ## Licencja
 
-MIT. Kod można używać, zmieniać i rozpowszechniać; nie ma gwarancji poprawności.
+GNU Affero General Public License v3.0 — patrz [LICENSE](LICENSE).
+Kod można używać, zmieniać i rozpowszechniać na warunkach AGPL; nie ma gwarancji poprawności.
 Jeśli znajdziesz błąd — napisz na [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) albo otwórz PullRequest.

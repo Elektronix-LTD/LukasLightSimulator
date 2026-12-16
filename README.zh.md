@@ -283,5 +283,6 @@ assets/icon.svg         应用图标（波 → 棱镜 → 三个分量）
 
 ## 许可
 
-MIT。可自由使用、修改与再分发；不提供正确性保证。
+GNU Affero General Public License v3.0 — 见 [LICENSE](LICENSE)。
+可在 AGPL 条款下使用、修改与再分发代码；不提供正确性保证。
 发现错误 —— 写信到 [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) 或提交 PullRequest。

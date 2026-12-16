@@ -310,5 +310,6 @@ Nu promit „invizibilitate perfectă” sau „fizică completă” — simulat
 
 ## Licență
 
-MIT. Poți folosi, modifica și redistribui codul; nu există garanție de corectitudine.
+GNU Affero General Public License v3.0 — vezi [LICENSE](LICENSE).
+Poți folosi, modifica și redistribui codul conform AGPL; fără garanție de corectitudine.
 Dacă găsești o eroare — scrie la [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) sau deschide un PullRequest.

@@ -287,5 +287,6 @@ assets/icon.svg         ऐप आइकन (तरंगें → प्रि
 
 ## लाइसेंस
 
-MIT. कोड का उपयोग, संशोधन और वितरण स्वतंत्र; शुद्धता की गारंटी नहीं।
+GNU Affero General Public License v3.0 — देखें [LICENSE](LICENSE)।
+AGPL की शर्तों के तहत कोड का उपयोग, संशोधन और वितरण स्वतंत्र है; शुद्धता की गारंटी नहीं।
 त्रुटि मिले — [lukas.home.page@gmail.com](mailto:lukas.home.page@gmail.com) पर लिखें या PullRequest खोलें।
