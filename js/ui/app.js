@@ -1285,6 +1285,13 @@ function addByKind(kind) {
     case 'rect': base('rect', 3 * lam, 3 * lam); break;
     case 'circle': base('circle', 3 * lam, 3 * lam); break;
     case 'triangle': base('triangle', 4 * lam, 4 * lam); break;
+    case 'prism': {
+      // Pryzmat: równoboczny trójkąt z BK7 (Sellmeier). Nazwa od razu mówi,
+      // do czego służy — rozszczepienie widać w trybie światła wielobarwnego.
+      base('triangle', 6 * lam, 6 * lam, { name: 'pryzmat BK7', layer: 'obiekty' });
+      hud('Pryzmat BK7 dodany. Rozszczepienie zobaczysz, włączając światło wielobarwne (Źródło → „Policz sumę λ”).', 'info');
+      break;
+    }
     case 'polygon': base('polygon', 3 * lam, 3 * lam, { points: [[0, 0.5], [0.5, -0.5], [-0.5, -0.5]] }); break;
     case 'ring': base('circle', 4 * lam, 4 * lam, { shape: 'ring', inner: 0.6 }); break;
     case 'array': {
