@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>Lukas Light Simulator — FDTD / Maxwell</title>
 <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=1.73">
 <meta name="google-adsense-account" content="ca-pub-2534336092683996">
 <!-- Google AdSense (Auto ads) -->
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2534336092683996" crossorigin="anonymous" data-projects-lukaslightsimulator></script>
@@ -30,7 +31,10 @@
         </svg>
       </span>
       <div>
-        <div class="title" id="appTitle">Lukas Light Simulator</div>
+        <div class="titleRow">
+          <div class="title" id="appTitle">Lukas Light Simulator</div>
+          <button id="btnUpdate" class="updateBtn hidden" type="button" title="Odśwież do najnowszej wersji">Aktualizuj</button>
+        </div>
         <div class="subtitle">pełne równania Maxwella · Yee FDTD · metamateriały i płaszcze</div>
         <button id="aboutLink" class="aboutLink" title="O programie">Symulator może zawierać błędy.</button>
       </div>
@@ -206,6 +210,6 @@
 <div id="ctxMenu" class="menu hidden"></div>
 <div id="helpPop" class="helpPop hidden"></div>
 <div id="modal" class="modal hidden"><div class="modalBox"><div id="modalBody"></div><button id="modalClose">Zamknij</button></div></div>
-<script type="module" src="js/ui/app.js"></script>
+<script type="module" src="js/ui/app.js?v=1.73"></script>
 </body>
 </html>

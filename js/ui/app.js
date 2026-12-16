@@ -24,6 +24,8 @@ import { makeCylinderCloak, makeCarpetCloak, cloakWarnings } from '../physics/tr
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 
+let updateVersion = null;   // nowsza wersja wykryta na serwerze (version.json)
+
 /** Kolory rysowania — aktualizowane przez applyTheme() (patrz themes.js). */
 let SKIN = { ..._skin };
 /** hex -> rgba() (kolory z themes.js są zawsze heksami) */
@@ -81,6 +83,77 @@ let field, worker, ov, ctx, glc;
 let waiters = [];
 
 // ---------------------------------------------------------------- start
+// ---------------------------------------------------------------- aktualizacje
+// Na telefonie nie ma Ctrl+F5. Sprawdzamy version.json (bez cache) i pokazujemy
+// przycisk "Aktualizuj (wersja)" obok numeru wersji w nagłówku.
+function isVersionNewer(remote, local) {
+  const a = String(remote).split('.').map((x) => parseInt(x, 10) || 0);
+  const b = String(local).split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0, y = b[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+
+function refreshUpdateButton() {
+  const btn = document.getElementById('btnUpdate');
+  if (!btn) return;
+  if (!updateVersion) {
+    btn.classList.add('hidden');
+    btn.textContent = tr('Aktualizuj');
+    return;
+  }
+  btn.classList.remove('hidden');
+  btn.disabled = false;
+  btn.textContent = `${tr('Aktualizuj')} (${updateVersion})`;
+  btn.title = `${tr('Aktualizuj')} ${APP_VERSION} → ${updateVersion}`;
+}
+
+async function checkForUpdate() {
+  try {
+    const res = await fetch(`version.json?ts=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const j = await res.json();
+    if (j && j.version && isVersionNewer(j.version, APP_VERSION)) updateVersion = String(j.version);
+    else updateVersion = null;
+    refreshUpdateButton();
+  } catch { /* offline / brak pliku — zostaw bez zmian */ }
+}
+
+/** Twarde odświeżenie: czyści Cache Storage, wymusza świeże pliki i omija cache HTML. */
+async function hardUpdate() {
+  const btn = document.getElementById('btnUpdate');
+  if (btn) { btn.disabled = true; btn.textContent = tr('Aktualizuję…'); }
+  try {
+    if (typeof caches !== 'undefined' && caches.keys) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    // podgrzej świeże kopie głównych plików (cache:'reload' pomija cache HTTP)
+    const base = document.baseURI;
+    await Promise.allSettled([
+      fetch(new URL('index.html', base), { cache: 'reload' }),
+      fetch(new URL('js/ui/app.js', base), { cache: 'reload' }),
+      fetch(new URL('css/app.css', base), { cache: 'reload' }),
+      fetch(new URL('version.json', base), { cache: 'reload' }),
+    ]);
+  } catch { /* i tak spróbujemy przeładowania */ }
+  const u = new URL(location.href);
+  u.searchParams.set('v', String(Date.now()));
+  location.replace(u.toString());
+}
+
+function initUpdateCheck() {
+  const btn = document.getElementById('btnUpdate');
+  if (btn) btn.onclick = hardUpdate;
+  refreshUpdateButton();
+  checkForUpdate();
+  setInterval(checkForUpdate, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+  window.addEventListener('online', checkForUpdate);
+}
+
 function init() {
   ov = $('#ov'); ctx = ov.getContext('2d');
   glc = $('#gl');
@@ -146,6 +219,8 @@ function init() {
   });
 
   for (const b of $$('#tabs button')) b.onclick = () => { $$('#tabs button').forEach((x) => x.classList.toggle('active', x === b)); renderPanel(); };
+
+  initUpdateCheck();
 
   document.title = `${APP_TITLE} — FDTD / Maxwell`;
   {
@@ -218,7 +293,7 @@ function setupLangMenu() {
   for (const it of menu.querySelectorAll('.langItem')) {
     it.onclick = (e) => {
       e.stopPropagation();
-      setLang(it.dataset.lang, { onChange: () => { renderPanel(); drawOverlay(); updateFpsBadge();
+      setLang(it.dataset.lang, { onChange: () => { renderPanel(); drawOverlay(); updateFpsBadge(); refreshUpdateButton();
         // jeśli pomoc jest otwarta, przeładuj README w nowym języku
         if (document.querySelector('#modalBody .md')) openHelp(); } });
       mark();

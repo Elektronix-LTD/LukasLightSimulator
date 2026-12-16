@@ -2115,6 +2115,38 @@ const RGB_PROGRESS = {
 };
 for (const id of Object.keys(RGB_PROGRESS)) Object.assign(DICT[id], RGB_PROGRESS[id]);
 
+const UPDATE_TEXTS = {
+  "en": {
+    "Aktualizuj": "Update",
+    "Aktualizuję…": "Updating…"
+  },
+  "es": {
+    "Aktualizuj": "Actualizar",
+    "Aktualizuję…": "Actualizando…"
+  },
+  "ro": {
+    "Aktualizuj": "Actualizează",
+    "Aktualizuję…": "Se actualizează…"
+  },
+  "ru": {
+    "Aktualizuj": "Обновить",
+    "Aktualizuję…": "Обновляю…"
+  },
+  "fr": {
+    "Aktualizuj": "Mettre à jour",
+    "Aktualizuję…": "Mise à jour…"
+  },
+  "hi": {
+    "Aktualizuj": "अद्यतन करें",
+    "Aktualizuję…": "अद्यतन हो रहा है…"
+  },
+  "zh": {
+    "Aktualizuj": "更新",
+    "Aktualizuję…": "正在更新…"
+  }
+};
+for (const id of Object.keys(UPDATE_TEXTS)) Object.assign(DICT[id], UPDATE_TEXTS[id]);
+
 const STORAGE = 'lls_lang';
 let current = 'pl';
 const SRC_TEXT = new WeakMap();   // textNode -> polski oryginał
