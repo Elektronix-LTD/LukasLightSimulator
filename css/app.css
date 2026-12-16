@@ -156,7 +156,7 @@ table.tests .pass{color:var(--ok)} table.tests .fail{color:var(--danger)}
 .polbox canvas{border:1px solid var(--border);border-radius:8px;background:#161616}
 textarea.expr{width:100%;background:#1a1a1a;border:1px solid var(--border);border-radius:6px;color:var(--text);
   font-family:var(--mono);font-size:11px;padding:5px 7px;resize:vertical;min-height:32px}
-.tag{font-size:9.5px;padding:1px 5px;border-radius:9px;background:#3a2d1d;color:#9ccbe6;margin-left:4px}
+.tag{font-size:9.5px;padding:1px 5px;border-radius:9px;background:#3a2d1d;color:#ffd0b0;margin-left:4px}
 
 /* edytor wymiaru inline (klik w etykietę na płótnie) */
 .dimEdit{position:absolute;z-index:80;background:#242424;border:1px solid #ff5a1a;border-radius:5px;
