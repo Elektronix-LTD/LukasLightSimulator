@@ -99,8 +99,10 @@ function init() {
   };
   $('#scaleMode').onchange = (e) => { state.settings.scaleMode = e.target.value; drawLegend(); };
 
-  $('#lambda').oninput = () => setLambda();
-  $('#lambdaUnit').onchange = () => setLambda();
+  // Debounce: wpisanie "880" nie może przebudowywać siatki po "8" i "88"
+  // (dla małej λ wychodziły dziesiątki tysięcy komórek i przeglądarka zamarzała).
+  $('#lambda').oninput = () => scheduleLambda();
+  $('#lambdaUnit').onchange = () => scheduleLambda();
 
   $('#btnPlay').onclick = () => { stopPlayHint(); togglePlay(); };
   $('#btnStep').onclick = () => { stopPlayHint(); stepOnce(); };
@@ -253,7 +255,7 @@ function setupWorker() {
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'frame') {
-      if (!state.measuring) state.busy = false;   // podczas pomiaru blokada trzyma do konca
+      if (!state.measuring) { state.busy = false; resumePendingRebuild(); }   // podczas pomiaru blokada trzyma do konca
       state.stats.steps = m.step; state.stats.t = m.t; state.stats.ms = m.ms;
       state.stats.frames++;
       const now = performance.now();
@@ -313,6 +315,7 @@ function setupWorker() {
       paintProbeChart(m);
     } else if (m.type === 'error') {
       state.busy = false;
+      resumePendingRebuild();
       console.error('worker:', m.message, m.stack);
       hud(`Błąd solvera: ${m.message}`, 'err');
       resolveWaiters('error', m);
@@ -358,8 +361,16 @@ function computeGrid() {
   return { nx, ny, dx, lambda: lam, lambdaCells: lam / dx, fNorm: dx / lam, nMax, cellsPerLambda: lam / dx };
 }
 
+/** Przebudowa zlecona w trakcie klatki/przebudowy nie może zginąć (stara λ wracała). */
+function resumePendingRebuild() {
+  if (!state.rebuildPending) return;
+  state.rebuildPending = false;
+  setTimeout(() => rebuild(), 0);
+}
+
 function rebuild() {
-  if (state.busy) return Promise.resolve();
+  if (state.busy) { state.rebuildPending = true; return Promise.resolve(); }
+  state.rebuildPending = false;
   // Wynik "suma λ" jest przypięty do konkretnej siatki — po przebudowie jest nieaktualny.
   if (state.multi.sum) state.multi.sum = null;
   if (state.settings.viewKind === 'multi') {
@@ -448,7 +459,7 @@ function rebuild() {
     dispGroups: mats.dispGroups,
     sources, probes, dfts, warmup,
   });
-  const done = built.then(() => { state.busy = false; });
+  const done = built.then(() => { state.busy = false; resumePendingRebuild(); });
   fitFieldCanvas();
   renderPanel();          // renderPanel ma własny try/catch, więc busy zawsze się zwolni
   return done;
@@ -1511,13 +1522,33 @@ function addByKind(kind) {
 }
 
 // ---------------------------------------------------------------- λ
+const MAX_GRID_CELLS = 2_000_000;   // ochrona przed λ→0 i siatką gigantem (zamarznięta karta)
+
+function scheduleLambda() {
+  clearTimeout(state.lambdaTimer);
+  state.lambdaTimer = setTimeout(setLambda, 350);
+}
+
 function setLambda() {
   const v = parseFloat($('#lambda').value);
   const u = $('#lambdaUnit').value;
   const lam = v * (u === 'nm' ? 1e-9 : u === 'µm' ? 1e-6 : u === 'mm' ? 1e-3 : 1);
   if (!isFinite(lam) || lam <= 0) return;
+  const prevLam = state.scene.lambda;
+  const prevDom = { W: state.scene.domain.W, H: state.scene.domain.H };
   state.scene.lambda = lam;
   // przeskaluj obiekty proporcjonalnie? NIE — obiekty są fizyczne. Tylko domena.
+  const g = computeGrid();
+  if (g.nx * g.ny > MAX_GRID_CELLS) {
+    state.scene.lambda = prevLam;
+    state.scene.domain.W = prevDom.W;
+    state.scene.domain.H = prevDom.H;
+    const per = { nm: 1e9, 'µm': 1e6, mm: 1e3, m: 1 }[u] || 1;
+    $('#lambda').value = String(+(prevLam * per).toPrecision(6));
+    updateLambdaInfo();
+    hud(`λ = ${(lam * 1e9).toFixed(0)} nm jest za mała dla tej domeny: siatka ${g.nx}×${g.ny} = ${(g.nx * g.ny / 1e6).toFixed(1)} M komórek (limit ${MAX_GRID_CELLS / 1e6} M). Zwiększ λ lub zmniejsz domenę.`, '');
+    return;
+  }
   updateLambdaInfo();
   rebuild();
   drawOverlay();
