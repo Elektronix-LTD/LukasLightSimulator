@@ -43,7 +43,7 @@ self.onmessage = (e) => {
         if (dfts && dfts.length) solver.heatPeriod = Math.max(8, Math.round(1 / (dfts[0].f * solver.dt)));
         for (const s of sources || []) solver.addSource(makeSource(s));
         for (const p of probes || []) solver.addProbe({ ix: p.ix, iy: p.iy, comp: p.comp, name: p.name });
-        for (const d of dfts || []) solver.addDFT(d.comp, d.f, d.label);
+        for (const d of dfts || []) solver.addDFT(d.comp, d.f, d.label, d.w ?? 1);
         solver.dftWarmup = warmup || 0;
         frameBuf = null;
         self.postMessage({ type: 'built', nx: solver.nx, ny: solver.ny, dt: solver.dt, n: solver.n });

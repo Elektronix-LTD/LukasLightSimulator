@@ -162,8 +162,8 @@ export class FDTD2D {
   addProbe(p) { p.history = []; this.probes.push(p); }
   addMonitor(m) { m.flux = 0; m.acc = { sum: 0, comp: 0 }; this.monitors.push(m); }
 
-  addDFT(comp, fNorm, label = '') {
-    const d = { comp, f: fNorm, label, re: new Float64Array(this.n), im: new Float64Array(this.n), count: 0 };
+  addDFT(comp, fNorm, label = '', w = 1) {
+    const d = { comp, f: fNorm, label, w, re: new Float64Array(this.n), im: new Float64Array(this.n), count: 0 };
     this.dfts.push(d);
     return d;
   }
@@ -545,7 +545,7 @@ export class FDTD2D {
         const ds = this.dfts.filter((d) => d.comp === comp0);
         out.fill(0);
         for (const d of ds) {
-          const ph = 2 / Math.max(1, d.count);
+          const ph = (2 / Math.max(1, d.count)) * (d.w ?? 1);
           for (let p2 = 0; p2 < n; p2++) out[p2] += (d.re[p2] * d.re[p2] + d.im[p2] * d.im[p2]) * ph * ph;
         }
         break;
