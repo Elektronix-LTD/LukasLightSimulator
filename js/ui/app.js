@@ -145,6 +145,16 @@ function setupWorker() {
       const dxm2 = state.grid?.dx || 1e-9;
       $('#roDt').textContent = (m.dt * dxm2 / 299792458 * 1e15).toFixed(2) + ' as';
       resolveWaiters('built', m);
+      // Po przebudowie solver stoi na t=0 — bez tego na pauzie widać STARĄ klatkę
+      // (dlatego zmiana lambda/presetu "nic nie zmieniała").
+      setTimeout(() => {
+        if (!worker) return;
+        // krotki podglad (ok. 2 lambda): po zmianie lambda widac nowa fale od razu,
+        // zamiast pustej klatki t=0 albo starego obrazu
+        const g2 = state.grid || {};
+        const steps = Math.max(24, Math.round((2 * (g2.lambdaCells || 20)) / (g2.dt || 0.7)));
+        worker.postMessage({ type: 'run', steps, display: { kind: state.settings.viewKind, comp: state.scene.pol === 'TMz' ? 'Ez' : 'Hz' } });
+      }, 0);
     } else if (m.type === 'metrics') {
       resolveWaiters('metrics', m);
     } else if (m.type === 'heat') {
@@ -1400,9 +1410,19 @@ function bindPanel() {
   on('srcWave', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.type = e.target.value; rebuild(); } });
   on('srcBw', 'change', (e) => { if (s.sources[0]) { s.sources[0].wave.bw = +e.target.value; rebuild(); } });
   on('specPreset', 'change', (e) => {
-    state.settings.specKey = e.target.value;
-    drawSpectrum(e.target.value);
-    if (state.settings.spectral) rebuild();
+    const key = e.target.value;
+    state.settings.specKey = key;
+    drawSpectrum(key);
+    // preset ustawia TEZ lambda0 = pik widma (inaczej fala wygladala identycznie)
+    const sp = presetSpectrum(key);
+    if (sp && isFinite(sp.peakLambda) && sp.peakLambda > 0) {
+      state.scene.lambda = sp.peakLambda;
+      const inp = document.getElementById('lambda');
+      if (inp) { inp.value = (sp.peakLambda * 1e9).toFixed(1); document.getElementById('lambdaUnit').value = 'nm'; }
+      updateLambdaInfo(); fitView();
+      hud('λ0 = ' + (sp.peakLambda * 1e9).toFixed(0) + ' nm (pik presetu). Szerokość widma ' + (sp.bandwidth * 1e9).toFixed(1) + ' nm — wplywa tylko w trybie widmowym.', 'info');
+    }
+    rebuild();
   });
   on('spectralOn', 'change', (e) => { state.settings.spectral = e.target.checked; rebuild(); });
   on('spectralN', 'change', (e) => { state.settings.spectralN = +e.target.value; rebuild(); });
