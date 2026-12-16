@@ -78,10 +78,18 @@
       </div>
     </div>
     <button class="tool" data-tool="source" title="Dodaj źródło (S)">☀</button>
-    <button class="tool" data-tool="probe" data-help="toolProbe" title="Sonda pola (P)">◉</button>
-    <button class="tool" data-tool="screen" data-help="toolScreen" title="Ekran obserwacyjny (L) — kliknij, aby postawić">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3v18"/><path d="M11 7h3M11 12h5M11 17h3" stroke-width="1.3"/></svg>
-    </button>
+    <div class="addWrap" id="detWrap">
+      <button class="tool" id="btnDet" data-help="toolDetectors" title="Detektory — sonda pola (P), ekran obserwacyjny (L)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M2.6 12s3.6-5.9 9.4-5.9S21.4 12 21.4 12s-3.6 5.9-9.4 5.9S2.6 12 2.6 12z"/>
+          <circle cx="12" cy="12" r="2.7"/>
+        </svg>
+      </button>
+      <div id="detMenu" class="menu menuHover">
+        <div class="menuItem" data-tool="probe" title="Sonda pola (P)">◉ Sonda pola <span class="menuKey">P</span></div>
+        <div class="menuItem" data-tool="screen" title="Ekran obserwacyjny (L)">▤ Ekran obserwacyjny <span class="menuKey">L</span></div>
+      </div>
+    </div>
     <div class="sep"></div>
     <button class="tool" id="btnAB" data-help="btnAB" title="Porównanie A/B (płaszcz vs bez)">A/B</button>
     <div class="sep"></div>

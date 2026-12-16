@@ -94,6 +94,10 @@ button,input,select{font:inherit;color:inherit}
 .menu.hidden{display:none}
 .menuItem{padding:6px 9px;border-radius:5px;cursor:pointer;font-size:12px;color:var(--text)}
 .menuItem:hover{background:#18273b}
+.menuItem.on{background:#13263a;color:var(--accent)}
+.menuItem.on::after{content:"●";font-size:8px;margin-left:8px;vertical-align:1px}
+.menuKey{margin-left:8px;font-family:var(--mono);font-size:10px;color:var(--dim);border:1px solid var(--border2);
+  border-radius:4px;padding:0 4px}
 .menuSep{height:1px;background:var(--border);margin:4px 2px}
 
 .modal{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:100}

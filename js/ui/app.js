@@ -101,7 +101,15 @@ function init() {
   $('#btnAdd').onclick = (e) => { e.stopPropagation(); $('#addMenu').classList.toggle('hidden'); };
   for (const it of $$('#addMenu .menuItem')) it.onclick = () => { addByKind(it.dataset.add); $('#addMenu').classList.add('hidden'); };
   buildOpenMenu();
-  document.addEventListener('click', () => { $('#addMenu').classList.add('hidden'); $('#ctxMenu').classList.add('hidden'); $('#openMenuWrap')?.classList.remove('pinned'); });
+  // "Detektory": sonda pola + ekran obserwacyjny pod jedna ikona (menu na hover)
+  $('#btnDet').onclick = (e) => { e.stopPropagation(); $('#detWrap').classList.toggle('pinned'); };
+  for (const it of $$('#detMenu .menuItem')) {
+    it.onclick = () => { setTool(it.dataset.tool); $('#detWrap').classList.remove('pinned'); };
+  }
+  document.addEventListener('click', () => {
+    $('#addMenu').classList.add('hidden'); $('#ctxMenu').classList.add('hidden');
+    $('#openMenuWrap')?.classList.remove('pinned'); $('#detWrap')?.classList.remove('pinned');
+  });
 
   for (const b of $$('#tabs button')) b.onclick = () => { $$('#tabs button').forEach((x) => x.classList.toggle('active', x === b)); renderPanel(); };
 
@@ -1123,6 +1131,10 @@ function onKeyDown(e) {
 function setTool(t) {
   state.tool = t;
   for (const b of $$('#toolbar .tool[data-tool]')) b.classList.toggle('active', b.dataset.tool === t);
+  // "Detektory" jest aktywne, gdy wybrana jest sonda albo ekran (i pokazuje ktora)
+  const det = $('#btnDet');
+  if (det) det.classList.toggle('active', t === 'probe' || t === 'screen');
+  for (const it of $$('#detMenu .menuItem')) it.classList.toggle('on', it.dataset.tool === t);
   ov.style.cursor = t === 'pan' ? 'grab' : t === 'probe' ? 'cell' : 'crosshair';
 }
 

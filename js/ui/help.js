@@ -329,6 +329,12 @@ export const HELP = {
     examples: [['1', 'domyślnie — skala odniesienia'], ['5', 'masywny element, grzeje się 5× wolniej'], ['0.2', 'cienka folia, grzeje się szybko']],
     effect: 'Skaluje tylko wykres ΔT — nie wpływa na samą symulację pola.',
   },
+  toolDetectors: {
+    title: 'Detektory (menu)',
+    what: 'Jedna ikona (oko) grupuje dwa narzędzia pomiarowe: sondę pola (punkt, pełny przebieg czasowy) i ekran obserwacyjny (linia, profil natężenia). Oba mierzą pole — żaden nie wpływa na symulację.',
+    examples: [['Sonda pola', 'punkt: przebieg w czasie + FFT'], ['Ekran obserwacyjny', 'linia: prążki i profil natężenia'], ['P / L', 'skróty klawiszowe obu narzędzi']],
+    effect: 'Najedź na ikonę, aby rozwinąć menu (albo kliknij, żeby je przypiąć). Wybrane narzędzie zostaje podświetlone w menu, więc widzisz, co masz aktywne.',
+  },
   toolScreen: {
     title: 'Ekran obserwacyjny',
     what: 'Wstawia cienki ekran-detektor. Nie wpływa na symulację (materiał = próżnia) — tylko mierzy natężenie |E|² wzdłuż siebie, jak ekran w prawdziwym doświadczeniu.',
