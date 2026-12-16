@@ -548,9 +548,10 @@ function loadPresetByKey(k) {
   if (!PRESETS[k]) return;
   state.scene = buildPreset(k, state.scene.lambda);
   state.selection = null; state.hover = null; state.hoverDim = null; state.hoverHandle = null;
-  state.metrics = null; state.abResult = null;
-  fitView(); rebuild(); drawOverlay(); renderPanel();
-  hud(`Wczytano scenę „${PRESETS[k].label}".`, 'info');
+  state.drag = null; state.metrics = null; state.abResult = null;
+  state.probeData = null;
+  fitView(); rebuild(); clearFieldView(); drawOverlay(); renderPanel();
+  hud(`Wczytano scenę "${PRESETS[k].label}".`, 'info');
 }
 
 /** Menu ikony folderu: gotowe sceny (PRESETS) + otwieranie sceny z pliku. */
@@ -628,12 +629,12 @@ async function doNewSimulation() {
   state.scene.lambda = lam;
   state.scene.domain = { W: 24 * lam, H: 16 * lam };
   state.selection = null; state.hover = null; state.hoverDim = null; state.hoverHandle = null;
-  state.metrics = null; state.abResult = null;
+  state.drag = null; state.metrics = null; state.abResult = null; state.probeData = null;
   state.multi = { sum: null, maps: [], plan: [], running: false, done: 0, elapsed: 0 };
   state.playing = false; $('#btnPlay').textContent = '▶';
   state.stats.steps = 0; state.stats.t = 0;
   $('#roStep').textContent = '0'; $('#roTime').textContent = '0';
-  fitView(); rebuild(); drawOverlay(); renderPanel();
+  fitView(); rebuild(); clearFieldView(); drawOverlay(); renderPanel();
   markSaved();   // pusta scena = punkt odniesienia (czysto)
   hud('Nowa, pusta symulacja. Dodaj źródło (S) i obiekty (+).', 'info');
 }
@@ -700,6 +701,24 @@ function showFrame(buf) {
     state.nextHeatAt = now + 400;
     worker.postMessage({ type: 'heat' });
   }
+}
+
+/** Gasi obraz pola od razu po zmianie sceny — stara klatka nie może udawać nowej
+ *  (przy dużych siatkach podgląd startuje po kilkuset ms i było widać „duchy"). */
+function clearFieldView() {
+  state.frame = null;
+  state.frameCount = 0;
+  const g = state.grid;
+  if (!g) return;
+  const zero = new Float32Array(g.nx * g.ny);
+  if (glc.width !== g.nx || glc.height !== g.ny) {
+    glc.width = g.nx; glc.height = g.ny;
+    if (field.useGL) field.gl.viewport(0, 0, g.nx, g.ny);
+  }
+  field.upload(zero, g.nx, g.ny);
+  field.render({ vmin: -1, vmax: 1, mode: 0 });
+  fitFieldCanvas();
+  drawLegend();
 }
 
 function autoRange(buf) {
@@ -2505,7 +2524,7 @@ function loadProject(e) {
       if (j.settings) Object.assign(state.settings, j.settings);
       $('#lambda').value = (state.scene.lambda * 1e9).toFixed(1);
       $('#lambdaUnit').value = 'nm';
-      fitView(); rebuild(); drawOverlay(); updateLambdaInfo();
+      fitView(); rebuild(); clearFieldView(); drawOverlay(); updateLambdaInfo();
       markSaved();
       hud('Projekt wczytany.', 'info');
     } catch (err) { hud('Błąd wczytywania: ' + err.message, 'err'); }
