@@ -250,7 +250,9 @@ export const PRESETS = {
       for (let j = 0; j < 9; j++) {
         for (let i = 0; i < 9; i++) {
           const x = L(14, lam) - (4 * aP) + i * aP;
-          const y = L(5, lam) + j * aP;
+          // Centruj kryształ w domenie — wcześniej 9 rzędów startowało od y=5λ
+          // i cały kryształ był przesunięty o 1.8λ w górę względem wiązki.
+          const y = s.domain.H / 2 - (4 * aP) + j * aP;
           s.add({
             id: newId('rod'), type: 'circle', x, y, w: 2 * r, h: 2 * r, rot: 0, z: 0, d: 1,
             name: `pręt ${i},${j}`, layer: 'kryształ', hidden: false,
@@ -262,21 +264,11 @@ export const PRESETS = {
       return s;
     },
   },
-  negref: {
-    label: 'Ujemne załamanie (ε<0, μ<0)',
-    build(lam) {
-      const s = new Scene();
-      s.lambda = lam;
-      s.domain = { W: L(20, lam), H: L(14, lam) };
-      s.add({
-        id: newId('nimg'), type: 'triangle', x: L(12, lam), y: L(7, lam), w: L(6, lam), h: L(6, lam), rot: Math.PI,
-        z: 0, d: 1, name: 'metamateriał n<0', layer: 'obiekty',
-        material: { id: 'custom', exprs: { eps: '-4', mu: '-1' } },
-      });
-      s.sources.push(beamSource(s, { waist: 2.0, y0: 0.5, angle: 12 }));
-      return s;
-    },
-  },
+  // Preset "Ujemne załamanie (ε<0, μ<0)" został wycofany: statyczne,
+  // bezdyspersyjne ε<0 i μ<0 nie jest fizyczne (narusza przyczynowość),
+  // a w siatce Yee z subpikselowym uśrednianiem prowadzi do NaN. Do poprawnej
+  // demonstracji potrzebny jest model dyspersyjny Drude/Lorentz dla μ
+  // (obecnie solver ma ADE tylko dla ε). Nie pokazujemy zepsutej sceny.
   pendry: {
     label: 'Płaszcz Pendry’ego (cylindryczny)',
     build(lam) {
