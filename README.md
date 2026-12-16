@@ -73,6 +73,7 @@ python -m http.server 8123
 
 - **Lewy pasek**: nowa symulacja, folder scen, `+` (dodaj obiekt), źródło, **Detektory** (sonda pola + ekran obserwacyjny), **A/B**, informacje.
 - **Ikona palety** (prawy górny róg) = wybór szaty graficznej (3 warianty, wybór zapamiętywany).
+- **Ikona globusa** (obok palety) = wybór języka interfejsu: polski, angielski, hiszpański, rumuński, francuski, hindi, chiński. Wybór jest zapamiętywany, a słowniki pilnuje test `tests/debug-i18n.js` (każdy klucz musi istnieć we wszystkich językach).
 - **Klik w ikonę aplikacji** (fale → pryzmat, lewy górny róg) = **Nowa symulacja**. Jeśli scena ma niezapisane zmiany, pojawia się pytanie: *zapisz projekt i wyczyść*, *wyczyść bez zapisu* albo *anuluj*.
 - **Płótno**: kolor = wybrana wielkość pola; na wierzchu obiekty, wymiary, sondy, ekran.
 - **Prawy panel**: karty *Scena*, *Źródło*, *Materiał*, *Metryki*, *Numeryka*.

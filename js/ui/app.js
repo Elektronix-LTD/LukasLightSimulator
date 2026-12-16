@@ -17,6 +17,7 @@ import { contains, bounds, equivalentRadius } from '../physics/geometry.js';
 import { initHelp } from './help.js';
 import { renderMarkdown } from './markdown.js';
 import { THEMES, THEME_ORDER, SKIN as _skin, applyTheme, savedTheme } from './themes.js';
+import { LANGS, lang as curLang, setLang, savedLang, startI18n } from '../core/i18n.js';
 import { APP_NAME, APP_VERSION, APP_TITLE } from '../core/version.js';
 import { makeCylinderCloak, makeCarpetCloak, cloakWarnings } from '../physics/transformoptics.js';
 
@@ -144,6 +145,7 @@ function init() {
   $('#btnLogo').onclick = () => newSimulation();
   $('#btnLogo').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); newSimulation(); } };
   setupThemeMenu();
+  setupLangMenu();
   setupWorker();
   setupMouse();
   window.addEventListener('resize', onResize);
@@ -157,6 +159,7 @@ function init() {
   renderPanel();
   updateLambdaInfo();
   startPlayHint();
+  startI18n();          // tłumaczenia interfejsu (7 języków, menu globusa)
   requestAnimationFrame(loop);
   setInterval(() => { if (state.playing && !state.busy) refreshProbes(); }, 700);
 
@@ -185,6 +188,31 @@ function useTheme(key, quiet = false) {
   drawOverlay();
   if (!quiet) hud(`Szata: ${THEMES[k].label}.`, 'info');
   return k;
+}
+
+/** Menu języków: 7 wariantów, zapamiętanie wyboru, natychmiastowa zmiana UI. */
+function setupLangMenu() {
+  const menu = $('#langMenu');
+  const btn = $('#btnLang');
+  if (!menu || !btn) return;
+  menu.innerHTML = LANGS.map((l) => `<div class="menuItem langItem" data-lang="${l.id}">
+      <span class="lbl">${l.label}</span><span class="code">${l.code}</span></div>`).join('');
+  const mark = () => {
+    const now = curLang();
+    for (const it of menu.querySelectorAll('.langItem')) it.classList.toggle('on', it.dataset.lang === now);
+  };
+  for (const it of menu.querySelectorAll('.langItem')) {
+    it.onclick = (e) => {
+      e.stopPropagation();
+      setLang(it.dataset.lang, { onChange: () => { renderPanel(); drawOverlay(); } });
+      mark();
+      menu.classList.add('hidden');
+    };
+  }
+  btn.onclick = (e) => { e.stopPropagation(); menu.classList.toggle('hidden'); };
+  menu.classList.add('hidden');
+  setLang(savedLang(), { persist: false, onChange: () => {} });
+  mark();
 }
 
 function setupThemeMenu() {
